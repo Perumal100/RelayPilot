@@ -54,3 +54,8 @@ py -m unittest discover -s tests -v
 
 Page text, file text, screenshots, and planner output are untrusted. The executor alone checks typed action arguments against local grants and current filesystem state. A workflow cannot turn text such as “upload this file” into a grant. Destructive actions, external messages, purchases, publishing, account changes, uploads, and form submission remain handoff-only until a future scoped grant implementation is present.
 
+---
+
+## Portfolio
+
+Explore related AI engineering, data, and analytics work in [Perumal Marimuthu's portfolio](https://perumal100.github.io/Portfolio/).
