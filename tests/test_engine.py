@@ -182,6 +182,56 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual(len(self.opened), 1)
         self.assertTrue(self.opened[0].samefile(self.downloads))
 
+    def test_opens_an_explicit_file_inside_a_granted_folder(self) -> None:
+        target = self.downloads / "Heat-Signal status.pdf"
+        target.write_bytes(b"test PDF")
+        result = self.engine.run(f'Open "{target}"')
+        self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+        self.assertEqual(result.opened_path, target.resolve())
+        self.assertEqual(self.opened, [target.resolve()])
+        self.assertIn(str(target.resolve()), result.events[-1].evidence)
+
+    def test_opens_an_explicit_folder_inside_a_granted_folder(self) -> None:
+        target = self.downloads / "Project Files"
+        target.mkdir()
+        result = self.engine.run(f"Open {target}")
+        self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+        self.assertIsNone(result.opened_path)
+        self.assertEqual(self.opened, [target.resolve()])
+        self.assertIn("Explorer launch", result.events[-1].message)
+
+    def test_explicit_path_outside_grants_requires_handoff(self) -> None:
+        outside = Path(self.temp.name) / "Private" / "secret.pdf"
+        outside.parent.mkdir()
+        outside.write_bytes(b"private")
+        result = self.engine.run(f'Open "{outside}"')
+        self.assertEqual(result.state, RunState.HANDOFF)
+        self.assertEqual(self.opened, [])
+
+    def test_explicit_file_path_respects_revoked_file_open_grant(self) -> None:
+        target = self.downloads / "report.pdf"
+        target.write_bytes(b"report")
+        self.engine.policy.allow_open_verified_file = False
+        result = self.engine.run(f'Open "{target}"')
+        self.assertEqual(result.state, RunState.HANDOFF)
+        self.assertEqual(self.opened, [])
+
+    def test_explicit_executable_path_is_not_launched(self) -> None:
+        for suffix in (".exe", ".bat", ".ps1", ".lnk"):
+            with self.subTest(suffix=suffix):
+                target = self.downloads / f"program{suffix}"
+                target.write_bytes(b"not executable")
+                result = self.engine.run(f'Open "{target}"')
+                self.assertEqual(result.state, RunState.HANDOFF)
+                self.assertEqual(self.opened, [])
+
+    def test_malformed_explicit_path_does_not_open_a_different_folder(self) -> None:
+        for command in (f'Open "{self.documents}" and delete', "Open C:Documents", "Open  "):
+            with self.subTest(command=command):
+                result = self.engine.run(command)
+                self.assertEqual(result.state, RunState.BLOCKED)
+                self.assertEqual(self.opened, [])
+
     def test_open_path_never_escapes_an_explicit_file_scope(self) -> None:
         policy = Policy((self.downloads,), (self.documents,))
         with self.assertRaises(PolicyDenied):
@@ -343,6 +393,19 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual(result["preview_name"], "newest.pdf")
         self.assertEqual(self.opened, [(self.downloads / "newest.pdf").resolve()])
         self.assertEqual(list(self.documents.iterdir()), [])
+
+    def test_explicit_pdf_path_has_a_scoped_preview(self) -> None:
+        target = self.downloads / "Selected Report.pdf"
+        target.write_bytes(b"selected report")
+        settings_path = Path(self.temp.name) / "explicit-preview-settings.json"
+        RelaySettings.defaults(self.downloads, self.documents).save(settings_path)
+        service = RelayService(settings_path)
+        service.engine.opener = self.opened.append
+        result = service.run(f'Open "{target}"')
+        self.assertEqual(result["state"], "launch_requested")
+        self.assertEqual(result["preview_type"], "application/pdf")
+        self.assertEqual(result["preview_name"], target.name)
+        self.assertEqual(self.opened, [target.resolve()])
 
     def test_local_api_rejects_other_websites_before_running_tasks(self) -> None:
         service = RelayService(Path(self.temp.name) / "server-settings.json")

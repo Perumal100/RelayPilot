@@ -79,3 +79,11 @@
 - Added deterministic `latest/newest/most recent PDF in Downloads` open commands that launch the original PDF without copying it. The existing copy workflow now accepts those alternate phrasings, still verifies the destination hash, and only opens the copy if requested.
 - Kept PC-wide latest-PDF requests blocked unless the user names the supported Downloads scope. A negated copy or open instruction is respected rather than inferred as an action. Added tests for original-file launch, copy-only behavior, negation, preview registration, and scope boundaries; 37 Python tests passed locally on Windows.
 
+## 2026-11-28 (America/New_York)
+
+- Added exact absolute-path open commands for files and folders inside configured readable roots. Explicit files receive the existing scoped preview when supported; folder launches remain separately labeled.
+- Enforced the file-open grant and a viewable-type allowlist for exact file paths, blocking executable formats and paths outside grants. Malformed path commands no longer trigger a different folder action.
+- Added regression coverage for granted files/folders, blocked external and executable paths, revoked grants, malformed input, and preview registration. All 44 Python tests passed locally on Windows.
+- Routed explicit drive/UNC open paths from the Chrome popup to the local executor, even when a folder name includes words such as `Share`; local grants still decide execution. The six extension tests passed locally.
+- The first GitHub Windows run exposed a short-path alias (`RUNNER~1`) in the launcher target while evidence used the resolved path. The executor now rechecks grants and launches the resolved path, keeping the actual request and reported evidence aligned.
+

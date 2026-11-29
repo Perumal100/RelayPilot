@@ -104,11 +104,13 @@ class LocalExecutor:
             self._check_stop()
             if not target.exists():
                 raise FileNotFoundError(f"Verified file no longer exists: {target}")
-            self._launch(target)
-            context["opened_file"] = target.resolve()
+            resolved = target.resolve(strict=True)
+            self.policy.authorize(Action("open_file", {"path": resolved}))
+            self._launch(resolved)
+            context["opened_file"] = resolved
             return (
-                f"Requested Windows default-app launch: {target.name}",
-                f"target exists and Windows accepted the launch request; path={target.resolve()}",
+                f"Requested Windows default-app launch: {resolved.name}",
+                f"target exists and Windows accepted the launch request; path={resolved}",
             )
 
         if action.kind == "open_path":
@@ -117,10 +119,24 @@ class LocalExecutor:
             self._check_stop()
             if not target.exists():
                 raise FileNotFoundError(f"Path does not exist: {target}")
-            self._launch(target)
+            resolved = target.resolve(strict=True)
+            self.policy.authorize(Action("open_path", {"path": resolved}))
+            if resolved.is_file():
+                self.policy.authorize(Action("open_file", {"path": resolved}))
+                self._check_stop()
+                self._launch(resolved)
+                context["opened_file"] = resolved
+                return (
+                    f"Requested Windows default-app launch: {resolved.name}",
+                    f"target exists and Windows accepted the launch request; path={resolved}",
+                )
+            if not resolved.is_dir():
+                raise ValueError(f"Path is neither a regular file nor a folder: {target}")
+            self._check_stop()
+            self._launch(resolved)
             return (
-                f"Requested Windows Explorer launch: {target.name or target.drive}",
-                f"target exists and Windows accepted the launch request; path={target.resolve()}",
+                f"Requested Windows Explorer launch: {resolved.name or resolved.drive}",
+                f"target exists and Windows accepted the launch request; path={resolved}",
             )
 
         if action.kind == "browser_read_status":

@@ -4,11 +4,12 @@
 
 1. Clone the `develop` branch and install Python 3.11+.
 2. In PowerShell, set `$env:PYTHONPATH = "$PWD\src"`.
-3. Run `py -m unittest discover -s tests -v`; the current automated suite should pass all 12 tests.
+3. Run `py -m unittest discover -s tests -v`; the automated suite should pass.
 4. Start the app with `py -m relaypilot.app`. RelayPilot opens a dedicated modern local app window.
 5. Approve microphone access only if you choose the Voice control; alternatively, dictate with Wispr into the command composer. Review transcription, then press **Run task** or `Ctrl+Enter`. Confirm the shown evidence path and the copy in Documents.
 6. Try `Open Heat-Signal and report the visible status`. It requires network access and only reads the granted site.
 7. Use the visible **Stop** control during a run. Test a second monitor and mixed-DPI window discovery separately; that needs an interactive Windows session.
+8. To trial an exact path, place a non-sensitive PDF in Downloads and run `Open "C:\Users\USER\Downloads\Example.pdf"` with your actual user path. A file outside `readable_folders` should stop at a permission handoff, and executable file types should not launch.
 
 ## Package for a Python-equipped Windows PC
 

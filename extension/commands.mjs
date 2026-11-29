@@ -10,6 +10,7 @@ export function classifyCommand(command) {
     return {kind: "browser-read"};
   }
   if (/^summari[sz]e\b/i.test(text)) return {kind: "browser-unsupported"};
+  if (/^open\s+["']?(?:[a-z]:[\\/]|\\\\)/i.test(text)) return {kind: "local"};
   if (consequential.test(text)) return {kind: "handoff"};
   return {kind: "local"};
 }
