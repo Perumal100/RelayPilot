@@ -18,6 +18,8 @@ The planner now also handles `Open the latest PDF in Downloads` and `Open the mo
 
 The local planner now accepts `Open "C:\absolute\path\file.pdf"` and `Open "D:\Work\Folder"` for exact paths under `readable_folders`. The executor checks the folder grant and, for files, the file-open grant and a viewable-type allowlist before requesting a Windows launch. A selected PDF/image gets the same scoped in-app preview. Malformed or relative exact paths are blocked instead of falling through to an unrelated folder command. This expands precise local access without scanning the whole PC or launching executable files.
 
+Before launch, the executor resolves the target and rechecks its grants, then passes that resolved path to Windows and records the same path in evidence. This handles Windows short-path aliases consistently.
+
 The Chrome popup routes drive or UNC `Open` paths to the local executor even if a folder name resembles a consequential-action word. The local policy remains the final authority, so out-of-scope paths and executable types are still blocked. The extension manifest is now version 0.5.0; reload the unpacked extension after updating.
 
 The local HTTP bridge now checks the loopback Host, restricts browser Origins to its own UI and Chrome extension origins, and requires JSON for POST. Cross-site requests cannot invoke `/api/run` or read `/api/snapshot` through a browser. The loopback server still accepts explicit local command-line clients without an Origin header.

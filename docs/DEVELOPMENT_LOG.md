@@ -85,4 +85,5 @@
 - Enforced the file-open grant and a viewable-type allowlist for exact file paths, blocking executable formats and paths outside grants. Malformed path commands no longer trigger a different folder action.
 - Added regression coverage for granted files/folders, blocked external and executable paths, revoked grants, malformed input, and preview registration. All 44 Python tests passed locally on Windows.
 - Routed explicit drive/UNC open paths from the Chrome popup to the local executor, even when a folder name includes words such as `Share`; local grants still decide execution. The six extension tests passed locally.
+- The first GitHub Windows run exposed a short-path alias (`RUNNER~1`) in the launcher target while evidence used the resolved path. The executor now rechecks grants and launches the resolved path, keeping the actual request and reported evidence aligned.
 
