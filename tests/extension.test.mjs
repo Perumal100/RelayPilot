@@ -20,6 +20,7 @@ test("browser requests route to Chrome while local file requests stay local", ()
   assert.equal(classifyCommand("Open Gmail").kind, "browser-gmail");
   assert.equal(classifyCommand("Read this page").kind, "browser-read");
   assert.equal(classifyCommand("Open the latest picture in my Downloads").kind, "local");
+  assert.equal(classifyCommand('Open "C:\\Users\\USER\\Downloads\\Share.pdf"').kind, "local");
 });
 
 test("read-only search terms do not become consequential actions", () => {

@@ -33,7 +33,9 @@ Enter one of these supported local commands and click **Run task** or press `Ctr
 | `Open the latest PDF in Downloads` | Selects the newest PDF from the configured Downloads folder and requests a launch without copying it. `Most recent PDF` also works. |
 | `Open my oldest PDF on my PC` | Selects the oldest PDF from the configured Downloads folder and requests a launch. It does not search the whole PC. |
 | `Open the latest picture in my Downloads folder` | Selects the newest supported image from Downloads and requests a launch. |
+| `Open "C:\Users\USER\Downloads\Report.pdf"` | Opens that exact file when its parent folder is granted. Quote paths containing spaces. The local workspace also offers a PDF or image preview. |
 | `Open my Downloads folder` or `Open my Documents folder` | Requests a Windows folder launch. |
+| `Open "D:\Work\Project Files"` | Opens that exact folder after `D:\Work` is added to `readable_folders`. |
 | `Open my local disk D` | Requests a launch only if `D:\` is explicitly allowed in `readable_folders`. |
 | `Open Heat-Signal and report the visible status` | Reads the specifically granted Heat-Signal HTTPS site; connectivity is required. |
 
@@ -51,9 +53,9 @@ Voice capture is optional in both interfaces when the browser exposes speech rec
 
 Local settings and redacted run history are stored under `%USERPROFILE%\AppData\Local\RelayPilot`. Set `RELAYPILOT_DATA_DIR` before launch to use another local directory. The `settings.json` file contains folder and site grants, not account secrets. By default, the local file workflows use Downloads and Documents.
 
-To allow the existing `Open my local disk D` workflow, add `D:\` to `readable_folders` in `settings.json` using JSON escaping (`"D:\\"`), then restart RelayPilot. Adding another folder grants scope to actions that already target it; it does not teach the deterministic planner a new natural-language command for every path. `documents` is the copy destination for the supported PDF workflow.
+To allow exact paths on another drive, add the narrow parent folder to `readable_folders` in `settings.json` using JSON escaping (for example, `"D:\\Work"`), then restart RelayPilot. You can then enter `Open "D:\Work\report.pdf"` or `Open "D:\Work\Project Files"`. The existing `Open my local disk D` command requires granting `"D:\\"`. Natural-language file discovery still searches only the named supported folders; an added grant does not start a PC-wide search. `documents` is the copy destination for the supported PDF workflow.
 
-RelayPilot checks typed actions against folder and site grants. It does not offer arbitrary shell execution. Sending messages, uploading, purchases, publishing, deletion, form submission, and other consequential actions stop at a handoff. Online or on-device model planning, general browser automation, desktop UI automation, and a signed installer are not implemented. See [design decisions](docs/DECISIONS.md), [offline behavior](docs/OFFLINE.md), and the [trial and packaging guide](docs/DEPLOYMENT.md).
+RelayPilot checks typed actions against folder and site grants. Exact-path file opening is limited to PDF, common image, text, CSV, JSON, and modern Office document formats; executable files and shortcuts are not launched. It does not offer arbitrary shell execution. Sending messages, uploading, purchases, publishing, deletion, form submission, and other consequential actions stop at a handoff. Online or on-device model planning, general browser automation, desktop UI automation, and a signed installer are not implemented. See [design decisions](docs/DECISIONS.md), [offline behavior](docs/OFFLINE.md), and the [trial and packaging guide](docs/DEPLOYMENT.md).
 
 ## Tests and packaging
 

@@ -22,6 +22,9 @@ class DeterministicOfflinePlanner:
 
     def plan(self, command: str, downloads: Path, documents: Path) -> list[Action]:
         normalized = " ".join(command.lower().split())
+        explicit_path = _explicit_open_path(command)
+        if explicit_path is not None:
+            return [Action("open_path", {"path": explicit_path})]
         if "heat-signal" in normalized and "status" in normalized:
             return [Action("browser_read_status", {"url": "https://perumal100.github.io/Heat-Signal/"})]
         newest_pdf = any(phrase in normalized for phrase in ("newest pdf", "latest pdf", "most recent pdf"))
@@ -85,4 +88,24 @@ class PlannerRouter:
                     "No configured on-device planner supports that command; cloud planning is disabled by default."
                 )
             return self.local_model.plan(command)
+
+
+def _explicit_open_path(command: str) -> Path | None:
+    match = re.fullmatch(r"\s*open\s+(.+?)\s*", command, re.IGNORECASE | re.DOTALL)
+    if match is None:
+        return None
+    raw = match.group(1).strip()
+    if not raw:
+        raise ValueError("Provide an absolute file or folder path after Open.")
+    if raw[0] in {'"', "'"}:
+        quote = raw[0]
+        if len(raw) < 3 or not raw.endswith(quote) or quote in raw[1:-1]:
+            raise ValueError('Use Open "C:\\path\\file.pdf" with only the path inside the quotes.')
+        raw = raw[1:-1]
+    elif not re.match(r"^(?:[A-Za-z]:|\\)", raw):
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        raise ValueError("Opening an exact path requires an absolute Windows path within a granted folder.")
+    return path
 
