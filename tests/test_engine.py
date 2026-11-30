@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from threading import Thread
+from unittest.mock import patch
 
 from relaypilot.browser import BrowserProfile
 from relaypilot.config import RelaySettings, default_settings_path
@@ -50,6 +51,45 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual((self.downloads / "newest.pdf").read_bytes(), b"newest content")
         self.assertEqual(self.opened, [copied.resolve()])
         self.assertIn(str(copied.resolve()), result.events[-1].evidence)
+
+    def test_copy_never_overwrites_an_existing_destination(self) -> None:
+        destination = self.documents / "newest.pdf"
+        destination.write_bytes(b"keep this file")
+        result = self.engine.run(COMMAND)
+        self.assertEqual(result.state, RunState.BLOCKED)
+        self.assertEqual(destination.read_bytes(), b"keep this file")
+        self.assertEqual(self.opened, [])
+
+    def test_interrupted_copy_removes_only_its_partial_destination(self) -> None:
+        source = self.downloads / "large.pdf"
+        source.write_bytes(b"x" * (2 * 1024 * 1024))
+        destination = self.documents / source.name
+        executor = LocalExecutor(
+            self.engine.policy,
+            stop_requested=lambda: destination.exists() and destination.stat().st_size >= 1024 * 1024,
+        )
+        with self.assertRaises(StopRequested):
+            executor.execute(
+                Action("copy_file", {"source": "@newest_pdf", "destination_folder": self.documents}),
+                {"newest_pdf": source.resolve()},
+            )
+        self.assertFalse(destination.exists())
+        self.assertEqual(source.stat().st_size, 2 * 1024 * 1024)
+
+    def test_copy_cleanup_keeps_a_destination_replaced_by_another_process(self) -> None:
+        destination = self.documents / "newest.pdf"
+
+        def replace_during_metadata(_source: Path, _destination: Path) -> None:
+            replacement = self.documents / "replacement.pdf"
+            replacement.write_bytes(b"replacement content")
+            replacement.replace(destination)
+            raise OSError("metadata update failed")
+
+        with patch("relaypilot.executor.shutil.copystat", side_effect=replace_during_metadata):
+            result = self.engine.run(COMMAND)
+        self.assertEqual(result.state, RunState.BLOCKED)
+        self.assertEqual(destination.read_bytes(), b"replacement content")
+        self.assertEqual(self.opened, [])
 
     def test_no_network_call_is_needed(self) -> None:
         original = os.environ.get("HTTP_PROXY")
@@ -116,6 +156,42 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
         self.assertEqual(self.opened, [(self.downloads / "old.pdf").resolve()])
 
+    def test_opens_latest_pdf_without_copying_it(self) -> None:
+        for wording in ("Open the latest PDF in my Downloads", "Open the most recent PDF in Downloads"):
+            with self.subTest(wording=wording):
+                result = self.engine.run(wording)
+                self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+                self.assertEqual(result.opened_path, (self.downloads / "newest.pdf").resolve())
+                self.assertEqual(result.saved_path, None)
+                self.assertIn("newest.pdf", result.events[-1].evidence)
+        self.assertEqual(self.opened, [(self.downloads / "newest.pdf").resolve()] * 2)
+        self.assertEqual(list(self.documents.iterdir()), [])
+
+    def test_latest_pdf_copy_wording_still_verifies_and_opens_the_copy(self) -> None:
+        result = self.engine.run("Find the latest PDF in Downloads, copy it to Documents, and open the copy")
+        self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+        self.assertEqual(result.saved_path, (self.documents / "newest.pdf").resolve())
+        self.assertEqual(self.opened, [(self.documents / "newest.pdf").resolve()])
+        self.assertEqual((self.documents / "newest.pdf").read_bytes(), b"newest content")
+
+    def test_copy_request_without_open_does_not_launch_a_viewer(self) -> None:
+        result = self.engine.run("Copy the most recent PDF in Downloads to Documents, but do not open it")
+        self.assertEqual(result.state, RunState.COMPLETED)
+        self.assertEqual(result.saved_path, (self.documents / "newest.pdf").resolve())
+        self.assertEqual(self.opened, [])
+        self.assertEqual((self.documents / "newest.pdf").read_bytes(), b"newest content")
+
+    def test_open_request_without_copy_does_not_copy_a_pdf(self) -> None:
+        result = self.engine.run("Open the latest PDF in Downloads without copying it to Documents")
+        self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+        self.assertEqual(self.opened, [(self.downloads / "newest.pdf").resolve()])
+        self.assertEqual(list(self.documents.iterdir()), [])
+
+    def test_latest_pdf_request_without_a_folder_does_not_imply_a_pc_wide_search(self) -> None:
+        result = self.engine.run("Open the latest PDF on my PC")
+        self.assertEqual(result.state, RunState.BLOCKED)
+        self.assertEqual(self.opened, [])
+
     def test_finds_and_requests_launch_of_latest_picture_in_downloads(self) -> None:
         (self.downloads / "old.jpg").write_bytes(b"old picture")
         time.sleep(0.01)
@@ -145,6 +221,56 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
         self.assertEqual(len(self.opened), 1)
         self.assertTrue(self.opened[0].samefile(self.downloads))
+
+    def test_opens_an_explicit_file_inside_a_granted_folder(self) -> None:
+        target = self.downloads / "Heat-Signal status.pdf"
+        target.write_bytes(b"test PDF")
+        result = self.engine.run(f'Open "{target}"')
+        self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+        self.assertEqual(result.opened_path, target.resolve())
+        self.assertEqual(self.opened, [target.resolve()])
+        self.assertIn(str(target.resolve()), result.events[-1].evidence)
+
+    def test_opens_an_explicit_folder_inside_a_granted_folder(self) -> None:
+        target = self.downloads / "Project Files"
+        target.mkdir()
+        result = self.engine.run(f"Open {target}")
+        self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
+        self.assertIsNone(result.opened_path)
+        self.assertEqual(self.opened, [target.resolve()])
+        self.assertIn("Explorer launch", result.events[-1].message)
+
+    def test_explicit_path_outside_grants_requires_handoff(self) -> None:
+        outside = Path(self.temp.name) / "Private" / "secret.pdf"
+        outside.parent.mkdir()
+        outside.write_bytes(b"private")
+        result = self.engine.run(f'Open "{outside}"')
+        self.assertEqual(result.state, RunState.HANDOFF)
+        self.assertEqual(self.opened, [])
+
+    def test_explicit_file_path_respects_revoked_file_open_grant(self) -> None:
+        target = self.downloads / "report.pdf"
+        target.write_bytes(b"report")
+        self.engine.policy.allow_open_verified_file = False
+        result = self.engine.run(f'Open "{target}"')
+        self.assertEqual(result.state, RunState.HANDOFF)
+        self.assertEqual(self.opened, [])
+
+    def test_explicit_executable_path_is_not_launched(self) -> None:
+        for suffix in (".exe", ".bat", ".ps1", ".lnk"):
+            with self.subTest(suffix=suffix):
+                target = self.downloads / f"program{suffix}"
+                target.write_bytes(b"not executable")
+                result = self.engine.run(f'Open "{target}"')
+                self.assertEqual(result.state, RunState.HANDOFF)
+                self.assertEqual(self.opened, [])
+
+    def test_malformed_explicit_path_does_not_open_a_different_folder(self) -> None:
+        for command in (f'Open "{self.documents}" and delete', "Open C:Documents", "Open  "):
+            with self.subTest(command=command):
+                result = self.engine.run(command)
+                self.assertEqual(result.state, RunState.BLOCKED)
+                self.assertEqual(self.opened, [])
 
     def test_open_path_never_escapes_an_explicit_file_scope(self) -> None:
         policy = Policy((self.downloads,), (self.documents,))
@@ -230,6 +356,96 @@ class RelayEngineTests(unittest.TestCase):
         self.assertIn("downloads", snapshot["folders"])
         self.assertEqual(snapshot["sites"], ["perumal100.github.io"])
         self.assertIn(b"Speak naturally", _ui_bytes())
+        self.assertIn(b'id="preview"', _ui_bytes())
+
+    def test_selected_picture_has_a_scoped_in_app_preview(self) -> None:
+        picture = self.downloads / "latest.png"
+        picture_bytes = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082")
+        picture.write_bytes(picture_bytes)
+        settings_path = Path(self.temp.name) / "preview-settings.json"
+        RelaySettings.defaults(self.downloads, self.documents).save(settings_path)
+        service = RelayService(settings_path)
+        service.engine.opener = self.opened.append
+        result = service.run("Open the latest picture in my Downloads")
+        self.assertEqual(result["state"], "launch_requested")
+        self.assertEqual(result["preview_type"], "image/png")
+        self.assertEqual(self.opened, [picture.resolve()])
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(service))
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
+        try:
+            connection.request("GET", result["preview_url"])
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Content-Type"), "image/png")
+            self.assertEqual(response.read(), picture_bytes)
+
+            connection.request("GET", result["preview_url"], headers={"Origin": "https://untrusted.example"})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+
+            original_stat = picture.stat()
+            replacement = self.downloads / "replacement.png"
+            replacement.write_bytes(b"x" * len(picture_bytes))
+            os.utime(replacement, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+            replacement.replace(picture)
+            self.assertEqual(picture.stat().st_size, original_stat.st_size)
+            self.assertEqual(picture.stat().st_mtime_ns, original_stat.st_mtime_ns)
+            self.assertNotEqual(picture.stat().st_ino, original_stat.st_ino)
+            connection.request("GET", result["preview_url"])
+            response = connection.getresponse()
+            self.assertEqual(response.status, 409)
+            response.read()
+
+            picture.unlink()
+            connection.request("GET", result["preview_url"])
+            response = connection.getresponse()
+            self.assertEqual(response.status, 404)
+            response.read()
+        finally:
+            connection.close()
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=2)
+
+    def test_verified_pdf_copy_has_a_pdf_preview(self) -> None:
+        settings_path = Path(self.temp.name) / "pdf-preview-settings.json"
+        RelaySettings.defaults(self.downloads, self.documents).save(settings_path)
+        service = RelayService(settings_path)
+        service.engine.opener = self.opened.append
+        result = service.run(COMMAND)
+        self.assertEqual(result["state"], "launch_requested")
+        self.assertEqual(result["preview_type"], "application/pdf")
+        self.assertTrue(result["preview_url"].startswith("/api/preview/"))
+        self.assertEqual(result["preview_name"], "newest.pdf")
+
+    def test_latest_pdf_open_has_a_pdf_preview_without_a_copy(self) -> None:
+        settings_path = Path(self.temp.name) / "latest-pdf-settings.json"
+        RelaySettings.defaults(self.downloads, self.documents).save(settings_path)
+        service = RelayService(settings_path)
+        service.engine.opener = self.opened.append
+        result = service.run("Open the latest PDF in Downloads")
+        self.assertEqual(result["state"], "launch_requested")
+        self.assertEqual(result["preview_type"], "application/pdf")
+        self.assertEqual(result["preview_name"], "newest.pdf")
+        self.assertEqual(self.opened, [(self.downloads / "newest.pdf").resolve()])
+        self.assertEqual(list(self.documents.iterdir()), [])
+
+    def test_explicit_pdf_path_has_a_scoped_preview(self) -> None:
+        target = self.downloads / "Selected Report.pdf"
+        target.write_bytes(b"selected report")
+        settings_path = Path(self.temp.name) / "explicit-preview-settings.json"
+        RelaySettings.defaults(self.downloads, self.documents).save(settings_path)
+        service = RelayService(settings_path)
+        service.engine.opener = self.opened.append
+        result = service.run(f'Open "{target}"')
+        self.assertEqual(result["state"], "launch_requested")
+        self.assertEqual(result["preview_type"], "application/pdf")
+        self.assertEqual(result["preview_name"], target.name)
+        self.assertEqual(self.opened, [target.resolve()])
 
     def test_local_api_rejects_other_websites_before_running_tasks(self) -> None:
         service = RelayService(Path(self.temp.name) / "server-settings.json")

@@ -11,6 +11,13 @@ class PolicyDenied(PermissionError):
     """Raised when a typed action is outside the user's standing grant."""
 
 
+_VIEWABLE_FILE_SUFFIXES = {
+    ".avif", ".bmp", ".csv", ".docx", ".gif", ".heic", ".jpeg", ".jpg",
+    ".json", ".md", ".pdf", ".png", ".pptx", ".tif", ".tiff", ".txt",
+    ".webp", ".xlsx",
+}
+
+
 @dataclass
 class Policy:
     readable_roots: tuple[Path, ...]
@@ -37,6 +44,8 @@ class Policy:
             self._require_within(Path(action.arguments["path"]), self.readable_roots, "path")
         if action.kind == "open_file" and not self.allow_open_verified_file:
             raise PolicyDenied("Opening files is not authorized")
+        if action.kind == "open_file" and Path(action.arguments["path"]).resolve(strict=False).suffix.lower() not in _VIEWABLE_FILE_SUFFIXES:
+            raise PolicyDenied("Opening this file type is not authorized")
         if action.kind == "browser_read_status":
             parsed = urlparse(str(action.arguments["url"]))
             if parsed.scheme != "https" or parsed.hostname not in self.allowed_sites:

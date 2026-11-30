@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Protocol
 
@@ -21,17 +22,33 @@ class DeterministicOfflinePlanner:
 
     def plan(self, command: str, downloads: Path, documents: Path) -> list[Action]:
         normalized = " ".join(command.lower().split())
+        explicit_path = _explicit_open_path(command)
+        if explicit_path is not None:
+            return [Action("open_path", {"path": explicit_path})]
         if "heat-signal" in normalized and "status" in normalized:
             return [Action("browser_read_status", {"url": "https://perumal100.github.io/Heat-Signal/"})]
-        required = ("newest pdf", "downloads", "copy", "documents")
-        if all(fragment in normalized for fragment in required):
-            return [
+        newest_pdf = any(phrase in normalized for phrase in ("newest pdf", "latest pdf", "most recent pdf"))
+        copy_requested = bool(re.search(r"\bcopy\b", normalized)) and not bool(
+            re.search(r"\b(?:don't|do not|never|without)\s+copy\b", normalized)
+        )
+        open_requested = bool(re.search(r"\bopen\b", normalized)) and not bool(
+            re.search(r"\b(?:don't|do not|never|without)\s+open(?:ing)?\b", normalized)
+        )
+        if newest_pdf and "download" in normalized and copy_requested and "document" in normalized:
+            actions = [
                 Action("find_newest_pdf", {"folder": downloads}),
                 Action("copy_file", {"source": "@newest_pdf", "destination_folder": documents}),
-                Action("open_file", {"path": "@copied_pdf"}),
             ]
+            if open_requested:
+                actions.append(Action("open_file", {"path": "@copied_pdf"}))
+            return actions
         if "how many" in normalized and "pdf" in normalized and "download" in normalized:
             return [Action("count_pdfs", {"folder": downloads})]
+        if newest_pdf and open_requested and "download" in normalized:
+            return [
+                Action("find_newest_pdf", {"folder": downloads}),
+                Action("open_file", {"path": "@newest_pdf"}),
+            ]
         if "oldest pdf" in normalized:
             actions = [Action("find_oldest_pdf", {"folder": downloads})]
             if "open" in normalized:
@@ -71,4 +88,24 @@ class PlannerRouter:
                     "No configured on-device planner supports that command; cloud planning is disabled by default."
                 )
             return self.local_model.plan(command)
+
+
+def _explicit_open_path(command: str) -> Path | None:
+    match = re.fullmatch(r"\s*open\s+(.+?)\s*", command, re.IGNORECASE | re.DOTALL)
+    if match is None:
+        return None
+    raw = match.group(1).strip()
+    if not raw:
+        raise ValueError("Provide an absolute file or folder path after Open.")
+    if raw[0] in {'"', "'"}:
+        quote = raw[0]
+        if len(raw) < 3 or not raw.endswith(quote) or quote in raw[1:-1]:
+            raise ValueError('Use Open "C:\\path\\file.pdf" with only the path inside the quotes.')
+        raw = raw[1:-1]
+    elif not re.match(r"^(?:[A-Za-z]:|\\)", raw):
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        raise ValueError("Opening an exact path requires an absolute Windows path within a granted folder.")
+    return path
 

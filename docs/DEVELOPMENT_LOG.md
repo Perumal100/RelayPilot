@@ -61,3 +61,34 @@
 - Added regression coverage that an untrusted website cannot trigger a run or read the local snapshot; the app UI remains able to run an ordinary local command.
 - All 29 automated tests passed in the Windows environment, including the loopback HTTP integration test. The GitHub repository has been renamed from `Project-X` to `RelayPilot`.
 
+- Added a short-lived in-app image/PDF preview for files selected by local open workflows. Preview bytes are served through a scoped token and blocked if the file changes after selection; the Windows launch state remains accurately labeled.
+- Added HTTP integration coverage for preview MIME/body, cross-site rejection, changed-file invalidation, and the copied-PDF preview path.
+
+## 2026-11-25 (America/New_York)
+
+- Added selected-image previews and an explicit PDF preview link to the Chrome popup, using the existing short-lived local preview token. The popup validates token shape and MIME type, keeps launch-request evidence separate from displayed-image evidence, and clears stale previews on each run.
+- Extended extension tests for safe local preview URLs, visible-image load state, PDF link behavior, and preview clearing. Native Chrome rendering still requires an interactive check.
+
+## 2026-11-26 (America/New_York)
+
+- Changed local preview delivery to open and validate the file handle before sending HTTP success headers. The preview now checks file identity as well as size and modification time, so a same-size, same-time replacement is rejected.
+- Extended HTTP integration coverage for a replaced file and a removed file. All 31 Python tests passed locally on Windows; extension behavior remains covered by the separate Node suite.
+
+## 2026-11-27 (America/New_York)
+
+- Added deterministic `latest/newest/most recent PDF in Downloads` open commands that launch the original PDF without copying it. The existing copy workflow now accepts those alternate phrasings, still verifies the destination hash, and only opens the copy if requested.
+- Kept PC-wide latest-PDF requests blocked unless the user names the supported Downloads scope. A negated copy or open instruction is respected rather than inferred as an action. Added tests for original-file launch, copy-only behavior, negation, preview registration, and scope boundaries; 37 Python tests passed locally on Windows.
+
+## 2026-11-28 (America/New_York)
+
+- Added exact absolute-path open commands for files and folders inside configured readable roots. Explicit files receive the existing scoped preview when supported; folder launches remain separately labeled.
+- Enforced the file-open grant and a viewable-type allowlist for exact file paths, blocking executable formats and paths outside grants. Malformed path commands no longer trigger a different folder action.
+- Added regression coverage for granted files/folders, blocked external and executable paths, revoked grants, malformed input, and preview registration. All 44 Python tests passed locally on Windows.
+- Routed explicit drive/UNC open paths from the Chrome popup to the local executor, even when a folder name includes words such as `Share`; local grants still decide execution. The six extension tests passed locally.
+- The first GitHub Windows run exposed a short-path alias (`RUNNER~1`) in the launcher target while evidence used the resolved path. The executor now rechecks grants and launches the resolved path, keeping the actual request and reported evidence aligned.
+
+## 2026-11-30 (America/New_York)
+
+- Changed the newest-PDF copy to create the destination with exclusive mode, preventing a pre-existing destination from being overwritten during a race. The copy checks Stop while hashing, streaming, and verifying.
+- Added identity-checked cleanup of a partial destination on interruption or verification failure, while leaving pre-existing or externally replaced files intact. Added collision, mid-copy interruption, and replacement-during-cleanup tests; all 47 Python tests passed locally on Windows.
+
