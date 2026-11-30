@@ -77,15 +77,31 @@ class LocalExecutor:
             destination = destination_folder / source.name
             self.policy.authorize(Action("copy_file", {"source": source, "destination": destination}))
             self._check_stop()
-            if destination.exists():
-                raise FileExistsError(f"Destination already exists: {destination}")
-            source_hash = _sha256(source)
-            shutil.copy2(source, destination)
-            self._check_stop()
-            destination_hash = _sha256(destination)
-            if source_hash != destination_hash:
-                destination.unlink(missing_ok=True)
-                raise IOError("Verification failed: copied file hash does not match source")
+            source_hash = _sha256(source, self._check_stop)
+            created_identity: tuple[int, int] | None = None
+            try:
+                self._check_stop()
+                with destination.open("xb") as output:
+                    opened = os.fstat(output.fileno())
+                    created_identity = (opened.st_dev, opened.st_ino)
+                    with source.open("rb") as input_file:
+                        while chunk := input_file.read(1024 * 1024):
+                            self._check_stop()
+                            output.write(chunk)
+                shutil.copystat(source, destination)
+                self._check_stop()
+                destination_hash = _sha256(destination, self._check_stop)
+                if source_hash != destination_hash:
+                    raise IOError("Verification failed: copied file hash does not match source")
+            except Exception:
+                if created_identity is not None:
+                    try:
+                        current = destination.stat(follow_symlinks=False)
+                        if (current.st_dev, current.st_ino) == created_identity:
+                            destination.unlink(missing_ok=True)
+                    except OSError:
+                        pass  # Keep the original copy error if cleanup itself fails.
+                raise
             context["copied_pdf"] = destination.resolve()
             return (f"Copied and verified: {destination.name}", f"sha256={destination_hash}; path={destination.resolve()}")
 
@@ -178,10 +194,11 @@ class LocalExecutor:
             return response.read(1_000_000).decode(response.headers.get_content_charset() or "utf-8", errors="replace")
 
 
-def _sha256(path: Path) -> str:
+def _sha256(path: Path, check_stop: Callable[[], None] = lambda: None) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            check_stop()
             digest.update(chunk)
     return digest.hexdigest()
 

@@ -27,7 +27,7 @@ Enter one of these supported local commands and click **Run task** or press `Ctr
 
 | Command example | Current behavior |
 | --- | --- |
-| `Find the newest PDF in Downloads, copy it to Documents, open the copy, and tell me where you saved it.` | Selects the newest PDF, copies it without overwriting an existing file, verifies the destination hash, and requests a Windows default-app launch. |
+| `Find the newest PDF in Downloads, copy it to Documents, open the copy, and tell me where you saved it.` | Selects the newest PDF, creates the destination exclusively, verifies the destination hash, and requests a Windows default-app launch. Stop or verification failure removes a partial copy. |
 | `Copy the most recent PDF in Downloads to Documents` | Copies and verifies the PDF without opening a viewer. |
 | `How many PDFs are saved in my Downloads folder?` | Counts PDFs in the configured Downloads folder. |
 | `Open the latest PDF in Downloads` | Selects the newest PDF from the configured Downloads folder and requests a launch without copying it. `Most recent PDF` also works. |

@@ -2,7 +2,7 @@
 
 ## Current state
 
-The GitHub repository is now `Perumal100/RelayPilot` (renamed from `Project-X`). PRs #1–#12 are merged into `develop`; `main` has not yet received PRs #7–#12. The expected command finds the newest `.pdf` under Downloads, copies it into Documents, verifies both hashes, and requests that Windows launch the verified copy when allowed.
+The GitHub repository is now `Perumal100/RelayPilot` (renamed from `Project-X`). PRs #1–#13 are merged into `develop`; `main` has not yet received PRs #7–#13. The expected command finds the newest `.pdf` under Downloads, copies it into Documents, verifies both hashes, and requests that Windows launch the verified copy when allowed.
 
 The connected `Open Heat-Signal and report the visible status` workflow is now also available. It is read-only, checks a single granted HTTPS site, and reports a connectivity blocker instead of guessing when offline.
 
@@ -19,6 +19,8 @@ The planner now also handles `Open the latest PDF in Downloads` and `Open the mo
 The local planner now accepts `Open "C:\absolute\path\file.pdf"` and `Open "D:\Work\Folder"` for exact paths under `readable_folders`. The executor checks the folder grant and, for files, the file-open grant and a viewable-type allowlist before requesting a Windows launch. A selected PDF/image gets the same scoped in-app preview. Malformed or relative exact paths are blocked instead of falling through to an unrelated folder command. This expands precise local access without scanning the whole PC or launching executable files.
 
 Before launch, the executor resolves the target and rechecks its grants, then passes that resolved path to Windows and records the same path in evidence. This handles Windows short-path aliases consistently.
+
+The PDF copy workflow now creates its destination exclusively, so an existing file cannot be overwritten between a pre-check and the copy. It checks Stop during source hashing, streaming, and destination verification. If copying or verification fails after it creates a destination, cleanup checks the file identity before removing the partial copy; a pre-existing or replaced destination is never deliberately deleted. The source and destination hashes must still match before a launch request.
 
 The Chrome popup routes drive or UNC `Open` paths to the local executor even if a folder name resembles a consequential-action word. The local policy remains the final authority, so out-of-scope paths and executable types are still blocked. The extension manifest is now version 0.5.0; reload the unpacked extension after updating.
 

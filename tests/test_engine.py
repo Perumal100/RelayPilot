@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from threading import Thread
+from unittest.mock import patch
 
 from relaypilot.browser import BrowserProfile
 from relaypilot.config import RelaySettings, default_settings_path
@@ -50,6 +51,45 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual((self.downloads / "newest.pdf").read_bytes(), b"newest content")
         self.assertEqual(self.opened, [copied.resolve()])
         self.assertIn(str(copied.resolve()), result.events[-1].evidence)
+
+    def test_copy_never_overwrites_an_existing_destination(self) -> None:
+        destination = self.documents / "newest.pdf"
+        destination.write_bytes(b"keep this file")
+        result = self.engine.run(COMMAND)
+        self.assertEqual(result.state, RunState.BLOCKED)
+        self.assertEqual(destination.read_bytes(), b"keep this file")
+        self.assertEqual(self.opened, [])
+
+    def test_interrupted_copy_removes_only_its_partial_destination(self) -> None:
+        source = self.downloads / "large.pdf"
+        source.write_bytes(b"x" * (2 * 1024 * 1024))
+        destination = self.documents / source.name
+        executor = LocalExecutor(
+            self.engine.policy,
+            stop_requested=lambda: destination.exists() and destination.stat().st_size >= 1024 * 1024,
+        )
+        with self.assertRaises(StopRequested):
+            executor.execute(
+                Action("copy_file", {"source": "@newest_pdf", "destination_folder": self.documents}),
+                {"newest_pdf": source.resolve()},
+            )
+        self.assertFalse(destination.exists())
+        self.assertEqual(source.stat().st_size, 2 * 1024 * 1024)
+
+    def test_copy_cleanup_keeps_a_destination_replaced_by_another_process(self) -> None:
+        destination = self.documents / "newest.pdf"
+
+        def replace_during_metadata(_source: Path, _destination: Path) -> None:
+            replacement = self.documents / "replacement.pdf"
+            replacement.write_bytes(b"replacement content")
+            replacement.replace(destination)
+            raise OSError("metadata update failed")
+
+        with patch("relaypilot.executor.shutil.copystat", side_effect=replace_during_metadata):
+            result = self.engine.run(COMMAND)
+        self.assertEqual(result.state, RunState.BLOCKED)
+        self.assertEqual(destination.read_bytes(), b"replacement content")
+        self.assertEqual(self.opened, [])
 
     def test_no_network_call_is_needed(self) -> None:
         original = os.environ.get("HTTP_PROXY")
