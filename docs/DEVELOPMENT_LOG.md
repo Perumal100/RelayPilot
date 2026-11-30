@@ -87,3 +87,8 @@
 - Routed explicit drive/UNC open paths from the Chrome popup to the local executor, even when a folder name includes words such as `Share`; local grants still decide execution. The six extension tests passed locally.
 - The first GitHub Windows run exposed a short-path alias (`RUNNER~1`) in the launcher target while evidence used the resolved path. The executor now rechecks grants and launches the resolved path, keeping the actual request and reported evidence aligned.
 
+## 2026-11-30 (America/New_York)
+
+- Changed the newest-PDF copy to create the destination with exclusive mode, preventing a pre-existing destination from being overwritten during a race. The copy checks Stop while hashing, streaming, and verifying.
+- Added identity-checked cleanup of a partial destination on interruption or verification failure, while leaving pre-existing or externally replaced files intact. Added collision, mid-copy interruption, and replacement-during-cleanup tests; all 47 Python tests passed locally on Windows.
+
