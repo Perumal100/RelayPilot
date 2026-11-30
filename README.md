@@ -4,7 +4,7 @@ RelayPilot is an early Windows task assistant with a local app-style workspace a
 
 ## Project status
 
-The `develop` branch contains the current Chrome companion, in-app file previews, and preview integrity checks. `main` remains on an earlier release. Use `develop` for the current trial; review it before promoting it to `main`.
+The `develop` branch is the integration branch. Reviewed changes are promoted to `main` through pull requests. The current build includes the Chrome companion, in-app file previews, and preview integrity checks.
 
 The source, local app, and unpacked Chrome extension are available for a developer trial. There is no signed Windows installer or hosted agent. The [synthetic demo](demo/) is intended for GitHub Pages; it is not the working app. A full interactive pass on a Windows desktop, including microphone behavior and native viewer visibility, is still outstanding.
 
@@ -70,3 +70,9 @@ node --test tests/extension.test.mjs
 The extension tests use Node.js 22 in CI. [GitHub Actions](https://github.com/Perumal100/RelayPilot/actions) runs both suites for PRs to `develop`. These tests cover the supported workflows and HTTP boundaries; they do not substitute for an interactive hardware trial.
 
 For a Python-equipped Windows machine, `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` creates `dist\RelayPilot.pyz`. Run it with `py dist\RelayPilot.pyz`. This is a portable Python package, not an installer or a cloud deployment link.
+
+---
+
+## Portfolio
+
+Explore related AI engineering, data, and analytics work in [Perumal Marimuthu's portfolio](https://perumal100.github.io/Portfolio/).
