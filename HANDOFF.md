@@ -2,7 +2,7 @@
 
 ## Current state
 
-The GitHub repository is now `Perumal100/RelayPilot` (renamed from `Project-X`). PRs #1–#13 are merged into `develop`; `main` has not yet received PRs #7–#13. The expected command finds the newest `.pdf` under Downloads, copies it into Documents, verifies both hashes, and requests that Windows launch the verified copy when allowed.
+The GitHub repository is now `Perumal100/RelayPilot` (renamed from `Project-X`). PRs #1–#15 are merged into `develop`; PR #16 is open to promote those changes to `main`. The expected command finds the newest `.pdf` under Downloads, copies it into Documents, verifies both hashes, and requests that Windows launch the verified copy when allowed.
 
 The connected `Open Heat-Signal and report the visible status` workflow is now also available. It is read-only, checks a single granted HTTPS site, and reports a connectivity blocker instead of guessing when offline.
 
@@ -22,7 +22,9 @@ Before launch, the executor resolves the target and rechecks its grants, then pa
 
 The PDF copy workflow now creates its destination exclusively, so an existing file cannot be overwritten between a pre-check and the copy. It checks Stop during source hashing, streaming, and destination verification. If copying or verification fails after it creates a destination, cleanup checks the file identity before removing the partial copy; a pre-existing or replaced destination is never deliberately deleted. The source and destination hashes must still match before a launch request.
 
-The Chrome popup routes drive or UNC `Open` paths to the local executor even if a folder name resembles a consequential-action word. The local policy remains the final authority, so out-of-scope paths and executable types are still blocked. The extension manifest is now version 0.5.0; reload the unpacked extension after updating.
+The Chrome popup routes drive or UNC `Open` paths to the local executor even if a folder name resembles a consequential-action word. The local policy remains the final authority, so out-of-scope paths and executable types are still blocked. The extension manifest is now version 0.6.0; reload the unpacked extension after updating.
+
+The Chrome companion can explicitly open Gmail, Google Drive, Google Calendar, Google search results, or one full HTTPS URL. An HTTP URL, embedded credentials, or whitespace in an explicit URL is blocked. Chrome tab creation must return a tab ID before RelayPilot reports `launch requested`; this does not verify page load or account sign-in. These commands do not grant access to private Google account data.
 
 The local HTTP bridge now checks the loopback Host, restricts browser Origins to its own UI and Chrome extension origins, and requires JSON for POST. Cross-site requests cannot invoke `/api/run` or read `/api/snapshot` through a browser. The loopback server still accepts explicit local command-line clients without an Origin header.
 
@@ -43,6 +45,7 @@ Preview delivery now opens the selected file and validates the open handle's siz
 
 - Wispr dictation focus and submit behavior.
 - Interactive Windows open action, second monitor, and mixed-DPI UI automation.
+- Chrome popup navigation to Google apps and exact HTTPS URLs, including visible tab creation and sign-in behavior.
 - Browser sign-in/MFA handoffs and any online planner/provider.
 - Clean-machine packaged installation.
 - GitHub Pages availability/deployment for this private repository, which depends on the account's Pages entitlement and an explicit manual workflow run.

@@ -16,25 +16,30 @@ async function readActivePage() {
   return result.result;
 }
 
+async function openTab(url, label) {
+  const tab = await chrome.tabs.create({url});
+  if (!Number.isInteger(tab?.id)) throw new Error("Chrome did not confirm that it created a tab.");
+  return {state: "launch_requested", message: `Chrome created tab ${tab.id} for ${label}. Page load and sign-in are not verified.`, evidence: url};
+}
+
 async function runBrowserCommand(command) {
   const plan = classifyCommand(command);
   if (plan.kind === "handoff") {
     return {state: "handoff", message: "This could send, publish, buy, share, upload, or delete. RelayPilot stopped before taking that consequential action."};
   }
   if (plan.kind === "browser-search") {
-    await chrome.tabs.create({url: `https://www.google.com/search?q=${encodeURIComponent(plan.query)}`});
-    return {state: "launch_requested", message: `Requested a Google search tab for “${plan.query}”.`};
+    return openTab(`https://www.google.com/search?q=${encodeURIComponent(plan.query)}`, `Google search “${plan.query}”`);
   }
-  if (plan.kind === "browser-gmail") {
-    await chrome.tabs.create({url: "https://mail.google.com/"});
-    return {state: "launch_requested", message: "Requested a Gmail tab in your Chrome profile. Sign-in and account prompts remain yours."};
+  if (plan.kind === "browser-open") {
+    return openTab(plan.url, plan.label);
   }
   if (plan.kind === "browser-read") {
     const page = await readActivePage();
     return {state: "completed", message: `Read visible text from: ${page.title || page.url}`, evidence: page.text.slice(0, 700) || "No readable page text."};
   }
   if (plan.kind === "browser-unsupported") return {state: "blocked", message: "Summarization is not configured. Try “read this page” to inspect visible text."};
-  return {state: "blocked", message: "Use a local RelayPilot command, “search Google …”, “open Gmail”, or “read this page”."};
+  if (plan.kind === "browser-invalid-url") return {state: "blocked", message: "Enter one full HTTPS URL without spaces or embedded credentials."};
+  return {state: "blocked", message: "Use a local RelayPilot command, “search Google …”, “open Gmail/Drive/Calendar”, “open https://…”, or “read this page”."};
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

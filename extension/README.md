@@ -9,9 +9,9 @@
 
 ## Browser mode
 
-Without the local app running, the extension can explicitly open a Google search, open Gmail in the existing Chrome profile, or read the currently active page after you click Run task. It has only `activeTab` access, not unrestricted background access to every page.
+Without the local app running, the extension can explicitly open a Google search, Gmail, Google Drive, Google Calendar, or one full HTTPS URL in the existing Chrome profile. Enter `Open https://example.com/report` to open an exact site; HTTP links, embedded credentials, and URLs with spaces are blocked. It can also read the currently active page after you click Run task. It has only `activeTab` access for page reading, not unrestricted background access to every page.
 
-These browser commands now run in Chrome even when the local app is connected. Local file commands go to the local app. `Read this page` returns a bounded visible-text excerpt; RelayPilot does not claim to summarize a page without a configured planner. Reload the unpacked extension in `chrome://extensions` after updating its files.
+These browser commands run in Chrome even when the local app is connected. Local file commands go to the local app. Tab navigation reports the tab ID returned by Chrome; it does not claim the page loaded or that account sign-in succeeded. `Read this page` returns a bounded visible-text excerpt; RelayPilot does not claim to summarize a page without a configured planner. Reload the unpacked extension in `chrome://extensions` after updating its files.
 
 For an exact local file or folder, enter `Open "C:\absolute\path\file.pdf"` or an allowed folder path. The local app must be running, and the path must be inside a configured `readable_folders` grant. Executable file types are blocked by the local policy.
 
