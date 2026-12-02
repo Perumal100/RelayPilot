@@ -2,7 +2,7 @@
 
 ## Current state
 
-The GitHub repository is now `Perumal100/RelayPilot` (renamed from `Project-X`). PRs #1–#15 are merged into `develop`; PR #16 is open to promote those changes to `main`. The expected command finds the newest `.pdf` under Downloads, copies it into Documents, verifies both hashes, and requests that Windows launch the verified copy when allowed.
+The GitHub repository is now `Perumal100/RelayPilot` (renamed from `Project-X`). `develop` is the integration branch, and `main` receives reviewed promotions. The expected command finds the newest `.pdf` under Downloads, copies it into Documents, verifies both hashes, and requests that Windows launch the verified copy when allowed.
 
 The connected `Open Heat-Signal and report the visible status` workflow is now also available. It is read-only, checks a single granted HTTPS site, and reports a connectivity blocker instead of guessing when offline.
 

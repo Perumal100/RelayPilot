@@ -97,4 +97,5 @@
 - Expanded explicit Chrome navigation to Google Drive, Google Calendar, and full HTTPS URLs alongside Gmail and Google search. HTTP URLs, URLs with credentials or whitespace, and consequential-action wording remain blocked or handed off.
 - Browser results now include the Chrome tab ID only after tab creation returns one. They retain `launch requested` because page load and sign-in are not verified. Updated extension guidance and bumped the unpacked extension to 0.6.0.
 - All seven Node extension tests and 47 Python tests passed locally, including navigation routing, invalid URLs, tab creation failure, and existing local-file handoff behavior. The Python HTTP tests required loopback socket access outside the coding sandbox.
+- PR #17 passed GitHub CI and was merged into `develop`. PR #16, the previous `develop` → `main` promotion, was also merged; this navigation increment has not yet been promoted to `main`.
 
