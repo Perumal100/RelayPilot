@@ -17,10 +17,20 @@ test("file preview accepts only a launch result and a local opaque token", () =>
 
 test("browser requests route to Chrome while local file requests stay local", () => {
   assert.deepEqual(classifyCommand("Search Google for Tableau examples"), {kind: "browser-search", query: "Tableau examples"});
-  assert.equal(classifyCommand("Open Gmail").kind, "browser-gmail");
+  assert.deepEqual(classifyCommand("Open Gmail"), {kind: "browser-open", label: "Gmail", url: "https://mail.google.com/"});
+  assert.deepEqual(classifyCommand("Go to Google Drive"), {kind: "browser-open", label: "Google Drive", url: "https://drive.google.com/"});
+  assert.deepEqual(classifyCommand("Open Calendar"), {kind: "browser-open", label: "Google Calendar", url: "https://calendar.google.com/"});
+  assert.deepEqual(classifyCommand("Open https://example.com/report?q=1"), {kind: "browser-open", label: "example.com", url: "https://example.com/report?q=1"});
   assert.equal(classifyCommand("Read this page").kind, "browser-read");
   assert.equal(classifyCommand("Open the latest picture in my Downloads").kind, "local");
   assert.equal(classifyCommand('Open "C:\\Users\\USER\\Downloads\\Share.pdf"').kind, "local");
+});
+
+test("explicit web navigation rejects insecure, malformed, and consequential targets", () => {
+  assert.equal(classifyCommand("Open http://example.com").kind, "browser-invalid-url");
+  assert.equal(classifyCommand("Open https://user:password@example.com").kind, "browser-invalid-url");
+  assert.equal(classifyCommand("Open https://example.com/with a space").kind, "browser-invalid-url");
+  assert.equal(classifyCommand("Open https://example.com/delete").kind, "handoff");
 });
 
 test("read-only search terms do not become consequential actions", () => {
@@ -101,16 +111,40 @@ test("background performs only the requested browser action", async () => {
   const opened = [];
   let reads = 0;
   let listener;
+  let rejectNextTab = false;
+  let omitNextTabId = false;
   globalThis.chrome = {
-    tabs: {query: async () => [{id: 7}], create: async ({url}) => { opened.push(url); }},
+    tabs: {query: async () => [{id: 7}], create: async ({url}) => {
+      if (rejectNextTab) { rejectNextTab = false; throw new Error("Chrome tab creation failed"); }
+      opened.push(url);
+      if (omitNextTabId) { omitNextTabId = false; return {url}; }
+      return {id: opened.length, url};
+    }},
     scripting: {executeScript: async () => { reads++; return [{result: {title: "Example", url: "https://example.test", text: "Visible page text"}}]; }},
     runtime: {onMessage: {addListener(callback) { listener = callback; }}},
   };
   try {
     await import("../extension/background.js?behavior-test");
     const send = command => new Promise(resolve => listener({kind: "browser-run", command}, {}, resolve));
-    assert.equal((await send("Search Google for heat reports")).state, "launch_requested");
+    const search = await send("Search Google for heat reports");
+    assert.equal(search.state, "launch_requested");
+    assert.match(search.message, /Chrome created tab 1/);
     assert.equal(opened[0], "https://www.google.com/search?q=heat%20reports");
+    assert.equal((await send("Open Gmail")).state, "launch_requested");
+    assert.equal(opened[1], "https://mail.google.com/");
+    assert.equal((await send("Open Drive")).state, "launch_requested");
+    assert.equal(opened[2], "https://drive.google.com/");
+    assert.equal((await send("Open Google Calendar")).state, "launch_requested");
+    assert.equal(opened[3], "https://calendar.google.com/");
+    const site = await send("Open https://example.com/report?q=1");
+    assert.equal(site.state, "launch_requested");
+    assert.equal(site.evidence, "https://example.com/report?q=1");
+    assert.equal(opened[4], site.evidence);
+    rejectNextTab = true;
+    assert.equal((await send("Open https://example.com/")).state, "blocked");
+    assert.equal(opened.length, 5);
+    omitNextTabId = true;
+    assert.equal((await send("Open https://example.com/")).state, "blocked");
     const page = await send("Read this page");
     assert.equal(page.state, "completed");
     assert.equal(page.evidence, "Visible page text");

@@ -92,3 +92,9 @@
 - Changed the newest-PDF copy to create the destination with exclusive mode, preventing a pre-existing destination from being overwritten during a race. The copy checks Stop while hashing, streaming, and verifying.
 - Added identity-checked cleanup of a partial destination on interruption or verification failure, while leaving pre-existing or externally replaced files intact. Added collision, mid-copy interruption, and replacement-during-cleanup tests; all 47 Python tests passed locally on Windows.
 
+## 2026-12-02 (America/New_York)
+
+- Expanded explicit Chrome navigation to Google Drive, Google Calendar, and full HTTPS URLs alongside Gmail and Google search. HTTP URLs, URLs with credentials or whitespace, and consequential-action wording remain blocked or handed off.
+- Browser results now include the Chrome tab ID only after tab creation returns one. They retain `launch requested` because page load and sign-in are not verified. Updated extension guidance and bumped the unpacked extension to 0.6.0.
+- All seven Node extension tests and 47 Python tests passed locally, including navigation routing, invalid URLs, tab creation failure, and existing local-file handoff behavior. The Python HTTP tests required loopback socket access outside the coding sandbox.
+
