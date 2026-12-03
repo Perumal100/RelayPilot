@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {classifyCommand} from "../extension/commands.mjs";
 import {localPreview} from "../extension/preview.mjs";
+import {findVisiblePage} from "../extension/page-find.mjs";
 
 const previewPath = `/api/preview/${"A".repeat(32)}`;
 
@@ -22,8 +23,30 @@ test("browser requests route to Chrome while local file requests stay local", ()
   assert.deepEqual(classifyCommand("Open Calendar"), {kind: "browser-open", label: "Google Calendar", url: "https://calendar.google.com/"});
   assert.deepEqual(classifyCommand("Open https://example.com/report?q=1"), {kind: "browser-open", label: "example.com", url: "https://example.com/report?q=1"});
   assert.equal(classifyCommand("Read this page").kind, "browser-read");
+  assert.deepEqual(classifyCommand('Find "Quarterly revenue" on this page'), {kind: "browser-find", phrase: "Quarterly revenue"});
+  assert.deepEqual(classifyCommand("Search current tab for delete"), {kind: "browser-find", phrase: "delete"});
   assert.equal(classifyCommand("Open the latest picture in my Downloads").kind, "local");
   assert.equal(classifyCommand('Open "C:\\Users\\USER\\Downloads\\Share.pdf"').kind, "local");
+});
+
+test("page phrase search counts only the visible bounded snapshot and escapes metacharacters", () => {
+  const saved = {document: globalThis.document, location: globalThis.location};
+  globalThis.document = {title: "Quarterly report", body: {innerText: "Alpha a+b line\nAnother A+B note.\nNo third."}};
+  globalThis.location = {href: "https://example.test/report"};
+  try {
+    assert.deepEqual(findVisiblePage("a+b"), {
+      title: "Quarterly report", url: "https://example.test/report", count: 2,
+      snippets: ["Alpha a+b line Another A+B note. No third.", "Alpha a+b line Another A+B note. No third."],
+      scannedCharacters: 42, truncated: false,
+    });
+    globalThis.document.body.innerText = `${"x".repeat(100_000)}needle`;
+    const bounded = findVisiblePage("needle");
+    assert.equal(bounded.count, 0);
+    assert.equal(bounded.truncated, true);
+    assert.equal(bounded.scannedCharacters, 100_000);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 });
 
 test("explicit web navigation rejects insecure, malformed, and consequential targets", () => {
@@ -42,6 +65,8 @@ test("read-only search terms do not become consequential actions", () => {
 test("summarization is not mislabeled as a page read", () => {
   assert.equal(classifyCommand("Summarize this page").kind, "browser-unsupported");
   assert.equal(classifyCommand("Read current tab").kind, "browser-read");
+  assert.equal(classifyCommand("Find '' on this page").kind, "browser-invalid-find");
+  assert.equal(classifyCommand(`Find ${"x".repeat(121)} on this page`).kind, "browser-invalid-find");
 });
 
 test("popup sends browser tasks to Chrome and renders page text as text", async () => {
@@ -79,6 +104,9 @@ test("popup sends browser tasks to Chrome and renders page text as text", async 
     assert.deepEqual(browserRuns, ["Read this page"]);
     assert.deepEqual(localRuns, []);
     assert.equal(paragraph.textContent, "Read page\n\n<img src=x onerror=alert(1)>");
+    elements.get("#command").value = "Find revenue on this page";
+    await elements.get("#run").listeners.click();
+    assert.deepEqual(browserRuns, ["Read this page", "Find revenue on this page"]);
 
     elements.get("#command").value = "Open the latest picture in my Downloads";
     await elements.get("#run").listeners.click();
@@ -113,6 +141,9 @@ test("background performs only the requested browser action", async () => {
   let listener;
   let rejectNextTab = false;
   let omitNextTabId = false;
+  let searchTarget;
+  let findResult = {title: "Example", url: "https://example.test", count: 2,
+    snippets: ["Revenue rose", "Revenue fell"], scannedCharacters: 200, truncated: false};
   globalThis.chrome = {
     tabs: {query: async () => [{id: 7}], create: async ({url}) => {
       if (rejectNextTab) { rejectNextTab = false; throw new Error("Chrome tab creation failed"); }
@@ -120,7 +151,14 @@ test("background performs only the requested browser action", async () => {
       if (omitNextTabId) { omitNextTabId = false; return {url}; }
       return {id: opened.length, url};
     }},
-    scripting: {executeScript: async () => { reads++; return [{result: {title: "Example", url: "https://example.test", text: "Visible page text"}}]; }},
+    scripting: {executeScript: async options => {
+      reads++;
+      if (options.args) {
+        searchTarget = options;
+        return [{result: findResult}];
+      }
+      return [{result: {title: "Example", url: "https://example.test", text: "Visible page text"}}];
+    }},
     runtime: {onMessage: {addListener(callback) { listener = callback; }}},
   };
   try {
@@ -149,9 +187,22 @@ test("background performs only the requested browser action", async () => {
     assert.equal(page.state, "completed");
     assert.equal(page.evidence, "Visible page text");
     assert.equal(reads, 1);
+    const found = await send("Find revenue on this page");
+    assert.equal(found.state, "completed");
+    assert.match(found.message, /Found 2 matches/);
+    assert.equal(found.evidence, "Revenue rose\nRevenue fell");
+    assert.equal(searchTarget.target.tabId, 7);
+    assert.equal(searchTarget.func, findVisiblePage);
+    assert.deepEqual(searchTarget.args, ["revenue"]);
+    assert.equal(reads, 2);
+    findResult = {...findResult, count: 0, snippets: [], scannedCharacters: 100_000, truncated: true};
+    const partial = await send("Find revenue on this page");
+    assert.match(partial.message, /first 100000 visible characters/);
+    assert.match(partial.message, /rest of the page was not searched/);
+    assert.equal(partial.evidence, "No matching excerpt.");
     assert.equal((await send("Summarize this page")).state, "blocked");
     assert.equal((await send("Delete this page")).state, "handoff");
-    assert.equal(reads, 1);
+    assert.equal(reads, 3);
   } finally {
     globalThis.chrome = saved;
   }

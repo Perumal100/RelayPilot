@@ -1,4 +1,5 @@
 import {classifyCommand} from "./commands.mjs";
+import {findVisiblePage} from "./page-find.mjs";
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
@@ -14,6 +15,17 @@ async function readActivePage() {
   });
   if (!result?.result) throw new Error("Chrome could not read this page. Select a normal website tab and try again.");
   return result.result;
+}
+
+async function findActivePage(phrase) {
+  const tab = await activeTab();
+  if (!tab?.id) throw new Error("No active browser tab is available.");
+  const [result] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: findVisiblePage, args: [phrase]});
+  const page = result?.result;
+  if (!page || !Number.isInteger(page.count) || !Array.isArray(page.snippets)) {
+    throw new Error("Chrome could not search this page. Select a normal website tab and try again.");
+  }
+  return page;
 }
 
 async function openTab(url, label) {
@@ -37,9 +49,17 @@ async function runBrowserCommand(command) {
     const page = await readActivePage();
     return {state: "completed", message: `Read visible text from: ${page.title || page.url}`, evidence: page.text.slice(0, 700) || "No readable page text."};
   }
+  if (plan.kind === "browser-find") {
+    const page = await findActivePage(plan.phrase);
+    const scope = page.truncated ? `the first ${page.scannedCharacters} visible characters` : "visible page text";
+    const limit = page.truncated ? " The rest of the page was not searched." : "";
+    return {state: "completed", message: `Found ${page.count} match${page.count === 1 ? "" : "es"} for “${plan.phrase}” in ${scope} on ${page.title || page.url}.${limit}`,
+      evidence: page.snippets.join("\n") || "No matching excerpt."};
+  }
   if (plan.kind === "browser-unsupported") return {state: "blocked", message: "Summarization is not configured. Try “read this page” to inspect visible text."};
+  if (plan.kind === "browser-invalid-find") return {state: "blocked", message: "Enter a phrase of 1–120 characters to find on this page."};
   if (plan.kind === "browser-invalid-url") return {state: "blocked", message: "Enter one full HTTPS URL without spaces or embedded credentials."};
-  return {state: "blocked", message: "Use a local RelayPilot command, “search Google …”, “open Gmail/Drive/Calendar”, “open https://…”, or “read this page”."};
+  return {state: "blocked", message: "Use a local RelayPilot command, “search Google …”, “open Gmail/Drive/Calendar”, “open https://…”, “read this page”, or “find … on this page”."};
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
