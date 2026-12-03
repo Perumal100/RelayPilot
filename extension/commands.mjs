@@ -12,6 +12,12 @@ export function classifyCommand(command) {
   for (const [pattern, label, url] of destinations) {
     if (pattern.test(text)) return {kind: "browser-open", label, url};
   }
+  const find = /^(?:find\s+(.+?)\s+on\s+(?:(?:this|the|current|active)\s+)?(?:page|tab)|search\s+(?:(?:this|the|current|active)\s+)?(?:page|tab)\s+for\s+(.+?))\s*[.!?]?$/i.exec(text);
+  if (find) {
+    const raw = (find[1] || find[2]).trim();
+    const phrase = /^(["'])(.*)\1$/.test(raw) ? raw.slice(1, -1).trim() : raw;
+    return phrase && phrase.length <= 120 ? {kind: "browser-find", phrase} : {kind: "browser-invalid-find"};
+  }
   if (/^(?:read|inspect)\s+(?:(?:this|the|current|active)\s+)?(?:page|tab)\s*[.!?]?$/i.test(text)
       || /^what(?:'s| is) on\s+(?:(?:this|the|current|active)\s+)?(?:page|tab)\s*[.!?]?$/i.test(text)) {
     return {kind: "browser-read"};

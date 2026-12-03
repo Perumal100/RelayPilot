@@ -99,3 +99,9 @@
 - All seven Node extension tests and 47 Python tests passed locally, including navigation routing, invalid URLs, tab creation failure, and existing local-file handoff behavior. The Python HTTP tests required loopback socket access outside the coding sandbox.
 - PR #17 passed GitHub CI and was merged into `develop`. PR #16, the previous `develop` → `main` promotion, was also merged; this navigation increment has not yet been promoted to `main`.
 
+## 2026-12-03 (America/New_York)
+
+- Added explicit `Find "phrase" on this page` and `Search this page for phrase` Chrome commands. The extension searches a snapshot of the active tab's main-frame visible text, counts case-insensitive literal matches, and returns up to three short snippets without sending the full page text to the popup.
+- Bounded work to the first 100,000 visible characters and labeled a truncated scan instead of implying the rest of the page was searched. Empty or overlong phrases are blocked. Existing Google search, local file routing, and consequential-action handoffs remain distinct.
+- All eight Node extension tests passed locally, including literal metacharacter matching, truncated-page reporting, browser routing, and plain-text popup rendering. A live Chrome page check remains outstanding.
+
