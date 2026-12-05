@@ -105,3 +105,8 @@
 - Bounded work to the first 100,000 visible characters and labeled a truncated scan instead of implying the rest of the page was searched. Empty or overlong phrases are blocked. Existing Google search, local file routing, and consequential-action handoffs remain distinct.
 - All eight Node extension tests passed locally, including literal metacharacter matching, truncated-page reporting, browser routing, and plain-text popup rendering. A live Chrome page check remains outstanding.
 
+## 2026-12-05 (America/New_York)
+
+- Corrected `Read this page` evidence to request only the first 700 visible characters from Chrome and say when more text exists. A page with no visible text now reports a blocker instead of a successful read.
+- Added tests for short and long page snapshots, truncation messaging, empty text, and the existing browser command paths. All nine Node extension tests passed locally. The unpacked extension version is 0.8.0; a live Chrome page check remains outstanding.
+
