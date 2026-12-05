@@ -1,5 +1,6 @@
 import {classifyCommand} from "./commands.mjs";
 import {findVisiblePage} from "./page-find.mjs";
+import {readVisiblePage} from "./page-read.mjs";
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
@@ -11,10 +12,13 @@ async function readActivePage() {
   if (!tab?.id) throw new Error("No active browser tab is available.");
   const [result] = await chrome.scripting.executeScript({
     target: {tabId: tab.id},
-    func: () => ({title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 5000) || ""}),
+    func: readVisiblePage,
   });
-  if (!result?.result) throw new Error("Chrome could not read this page. Select a normal website tab and try again.");
-  return result.result;
+  const page = result?.result;
+  if (!page || typeof page.text !== "string" || typeof page.truncated !== "boolean") {
+    throw new Error("Chrome could not read this page. Select a normal website tab and try again.");
+  }
+  return page;
 }
 
 async function findActivePage(phrase) {
@@ -47,7 +51,9 @@ async function runBrowserCommand(command) {
   }
   if (plan.kind === "browser-read") {
     const page = await readActivePage();
-    return {state: "completed", message: `Read visible text from: ${page.title || page.url}`, evidence: page.text.slice(0, 700) || "No readable page text."};
+    if (!page.text.trim()) return {state: "blocked", message: "No visible page text was available in the active tab's main document."};
+    const limit = page.truncated ? " More text exists beyond this excerpt; use “find … on this page” for a targeted search." : "";
+    return {state: "completed", message: `Read ${page.text.length} visible characters from ${page.title || page.url || "the active tab"}.${limit}`, evidence: page.text};
   }
   if (plan.kind === "browser-find") {
     const page = await findActivePage(plan.phrase);
