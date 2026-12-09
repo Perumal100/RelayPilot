@@ -110,3 +110,9 @@
 - Corrected `Read this page` evidence to request only the first 700 visible characters from Chrome and say when more text exists. A page with no visible text now reports a blocker instead of a successful read.
 - Added tests for short and long page snapshots, truncation messaging, empty text, and the existing browser command paths. All nine Node extension tests passed locally. The unpacked extension version is 0.8.0; a live Chrome page check remains outstanding.
 
+## 2026-12-09 (America/New_York)
+
+- Added a visible voice-capture status to the Chrome popup, including listening, transcript-ready, no-speech, permission denial, audio capture, service, and network states. The microphone button now exposes its pressed state to assistive technology.
+- Recognition errors survive the subsequent end event, and a synchronous start failure is shown rather than silently ignored. Speech continues to fill only the command box; Run task remains an explicit click.
+- All ten Node extension tests passed locally, including mock recognition sessions and verification that speech never submits a task automatically. Chrome microphone permission and service behavior still need an interactive trial.
+
