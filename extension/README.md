@@ -17,4 +17,6 @@ For an exact local file or folder, enter `Open "C:\absolute\path\file.pdf"` or a
 
 When the local app selects a supported image, the popup shows the image after it loads and offers a link to open the preview in a tab. For a selected PDF, it shows an explicit link to the PDF preview; click that link to view it. The popup retains `launch requested` for the Windows viewer result because it cannot observe that viewer. Preview links are short-lived and work only while the local app is running. Open the popup again after it closes to run another task; its preview is not kept as permanent history.
 
+Voice capture in the popup is optional and uses Chrome's available speech recognition service. The microphone button shows when it is listening and reports permission, device, network, and no-speech errors. Speech only fills the command box: review the transcript, then click **Run task** to submit it. If recognition is unavailable, use system dictation or type. Reload the unpacked extension after updating to version 0.9.0.
+
 The extension does not read passwords, browser cookies, or private Google data. Google email, Drive, Calendar, Docs, and other account data require a dedicated OAuth integration with narrow user-approved scopes; that integration is intentionally not silently implied by installing the extension.

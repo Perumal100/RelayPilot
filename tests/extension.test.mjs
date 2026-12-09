@@ -91,7 +91,7 @@ test("popup sends browser tasks to Chrome and renders page text as text", async 
   const element = name => ({name, textContent: "", value: "", children: [], listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
     replaceChildren() { this.children = []; }, append(child) { this.children.push(child); }});
-  for (const name of ["#command", "#voice", "#connection", "#run", "#tabTitle", "#tabUrl", "#preview", "#previewBody", "#previewStatus"]) elements.set(name, element(name));
+  for (const name of ["#command", "#voice", "#voiceStatus", "#connection", "#run", "#tabTitle", "#tabUrl", "#preview", "#previewBody", "#previewStatus"]) elements.set(name, element(name));
   const title = element("result title"), paragraph = element("result message"), result = element("#result");
   result.querySelector = selector => selector === "strong" ? title : paragraph;
   Object.defineProperty(result, "innerHTML", {set() { throw new Error("Untrusted HTML insertion"); }});
@@ -115,6 +115,8 @@ test("popup sends browser tasks to Chrome and renders page text as text", async 
   };
   try {
     await import("../extension/popup.js?routing-test");
+    assert.equal(elements.get("#voice").disabled, true);
+    assert.match(elements.get("#voiceStatus").textContent, /Voice capture unavailable/);
     elements.get("#command").value = "Read this page";
     await elements.get("#run").listeners.click();
     assert.deepEqual(browserRuns, ["Read this page"]);
@@ -145,6 +147,68 @@ test("popup sends browser tasks to Chrome and renders page text as text", async 
     await elements.get("#run").listeners.click();
     assert.equal(elements.get("#preview").hidden, true);
     assert.deepEqual(elements.get("#previewBody").children, []);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test("voice capture reports errors and never submits without Run task", async () => {
+  const saved = {chrome: globalThis.chrome, document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch};
+  const elements = new Map();
+  const element = () => {
+    const classes = new Set();
+    return {textContent: "", value: "", listeners: {}, attributes: {},
+      classList: {add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name)},
+      setAttribute(name, value) { this.attributes[name] = value; },
+      addEventListener(type, callback) { this.listeners[type] = callback; },
+      replaceChildren() {}, append() {}};
+  };
+  for (const name of ["#command", "#voice", "#voiceStatus", "#connection", "#run", "#tabTitle", "#tabUrl", "#preview", "#previewBody", "#previewStatus"]) elements.set(name, element());
+  const title = element(), paragraph = element(), result = element();
+  result.querySelector = selector => selector === "strong" ? title : paragraph;
+  elements.set("#result", result);
+  const browserRuns = [];
+  let speech;
+  class FakeRecognition {
+    constructor() { speech = this; }
+    start() { this.onstart(); }
+    stop() { this.onend(); }
+  }
+  globalThis.document = {querySelector: selector => elements.get(selector)};
+  globalThis.window = {SpeechRecognition: FakeRecognition};
+  globalThis.chrome = {runtime: {sendMessage(message, callback) {
+    if (message.kind === "active-tab") return callback({title: "Active page"});
+    browserRuns.push(message.command);
+    callback({state: "completed", message: "Search complete"});
+  }}};
+  globalThis.fetch = async () => ({ok: true});
+  try {
+    await import("../extension/popup.js?voice-test");
+    const voice = elements.get("#voice"), status = elements.get("#voiceStatus"), command = elements.get("#command");
+    voice.listeners.click();
+    assert.equal(voice.attributes["aria-pressed"], "true");
+    assert.match(status.textContent, /Listening/);
+    speech.onresult({results: [[{transcript: "Find revenue"}]]});
+    speech.onresult({results: [[{transcript: "Find revenue on this page"}]]});
+    assert.equal(command.value, "Find revenue on this page");
+    assert.deepEqual(browserRuns, []);
+    voice.listeners.click();
+    assert.equal(voice.attributes["aria-pressed"], "false");
+    assert.match(status.textContent, /Voice capture stopped/);
+    await elements.get("#run").listeners.click();
+    assert.deepEqual(browserRuns, ["Find revenue on this page"]);
+
+    voice.listeners.click();
+    speech.onend();
+    assert.match(status.textContent, /No speech captured/);
+    voice.listeners.click();
+    speech.onerror({error: "not-allowed"});
+    speech.onend();
+    assert.match(status.textContent, /Microphone permission denied/);
+    assert.equal(voice.attributes["aria-pressed"], "false");
+    speech.start = () => { throw new Error("Start failed"); };
+    voice.listeners.click();
+    assert.match(status.textContent, /Microphone could not start/);
   } finally {
     Object.assign(globalThis, saved);
   }

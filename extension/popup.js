@@ -4,6 +4,7 @@ import {localPreview} from "./preview.mjs";
 const $ = selector => document.querySelector(selector);
 const command = $("#command"), voice = $("#voice"), result = $("#result"), connection = $("#connection"), run = $("#run");
 const preview = $("#preview"), previewBody = $("#previewBody"), previewStatus = $("#previewStatus");
+const voiceStatus = $("#voiceStatus");
 
 function render(state, message, evidence = "") {
   result.querySelector("strong").textContent = String(state || "blocked").replaceAll("_", " ").toUpperCase();
@@ -95,16 +96,71 @@ if (Recognition) {
   recognition.continuous = true;
   recognition.interimResults = true;
   let base = "";
-  recognition.onstart = () => { base = command.value; voice.classList.add("listening"); };
-  recognition.onresult = event => {
-    const words = Array.from(event.results, result => result[0].transcript).join(" ");
-    command.value = `${base} ${words}`.trim();
+  let starting = false, voiceError = false, captured = false;
+  const listening = active => {
+    voice.classList[active ? "add" : "remove"]("listening");
+    voice.setAttribute("aria-pressed", String(active));
+    voice.setAttribute("aria-label", active ? "Stop voice capture" : "Start voice capture");
+    voice.title = active ? "Stop voice capture" : "Start voice capture";
   };
-  recognition.onend = () => voice.classList.remove("listening");
-  voice.addEventListener("click", () => voice.classList.contains("listening") ? recognition.stop() : recognition.start());
+  recognition.onstart = () => {
+    starting = false;
+    voiceError = false;
+    captured = false;
+    base = command.value;
+    listening(true);
+    voiceStatus.textContent = "Listening… Speak your command.";
+  };
+  recognition.onresult = event => {
+    if (voiceError) return;
+    const words = Array.from(event.results, result => result[0]?.transcript || "").join(" ").trim();
+    if (!words) return;
+    captured = true;
+    command.value = `${base} ${words}`.trim();
+    voiceStatus.textContent = "Transcript captured. Review it before Run task.";
+  };
+  recognition.onerror = event => {
+    starting = false;
+    voiceError = true;
+    listening(false);
+    const messages = {
+      "not-allowed": "Microphone permission denied. Allow access in Chrome or type your command.",
+      "service-not-allowed": "Speech service unavailable. Check Chrome settings or type your command.",
+      "audio-capture": "No microphone audio was captured. Check your device or type your command.",
+      "no-speech": "No speech detected. Try again or type your command.",
+      network: "Speech service network error. Try again or type your command.",
+      aborted: "Voice capture stopped. Review any transcript before Run task.",
+    };
+    voiceStatus.textContent = messages[event.error] || "Voice capture failed. Try again or type your command.";
+  };
+  recognition.onend = () => {
+    starting = false;
+    listening(false);
+    if (!voiceError) voiceStatus.textContent = captured
+      ? "Voice capture stopped. Review the transcript before Run task."
+      : "No speech captured. Try again or type your command.";
+  };
+  voice.addEventListener("click", () => {
+    try {
+      if (starting || voice.classList.contains("listening")) {
+        voiceStatus.textContent = "Stopping voice capture…";
+        recognition.stop();
+      } else {
+        starting = true;
+        voiceError = false;
+        voiceStatus.textContent = "Waiting for microphone…";
+        recognition.start();
+      }
+    } catch {
+      starting = false;
+      listening(false);
+      voiceStatus.textContent = "Microphone could not start. Try again or type your command.";
+    }
+  });
 } else {
   voice.disabled = true;
   voice.title = "Use your system dictation in the command box";
+  voiceStatus.textContent = "Voice capture unavailable here. Use system dictation or type your command.";
 }
 command.addEventListener("keydown", event => {
   if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); run.click(); }
