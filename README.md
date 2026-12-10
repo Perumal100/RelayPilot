@@ -47,7 +47,7 @@ Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**,
 
 The extension recognizes `Search Google for ...`, `Open Gmail`, `Open Google Drive`, `Open Google Calendar`, `Open https://example.com/report`, `Read this page`, and `Find "quarterly revenue" on this page`. These commands run in Chrome even when the local app is connected. Navigation creates a tab and reports its Chrome tab ID without claiming that the page loaded or sign-in completed; page reading returns at most 700 visible characters and labels an incomplete excerpt, while phrase finding counts matches and shows short snippets from at most the first 100,000 visible characters of the active tab's main page. The extension sends supported local file commands to the local app, which must be running for them to work. The popup shows a selected image when its preview loads or offers a PDF preview link. It does not summarize pages, read Gmail messages or private Drive/Calendar data, or access browser passwords, cookies, and every tab. It uses Chrome's active-tab grant for page reading.
 
-Voice capture is optional in both interfaces when the browser exposes speech recognition. It places a transcript in the command box and never submits it automatically. The Chrome popup now reports microphone permission, device, network, and no-speech failures beside the voice control. Review the text before running it. Browser speech recognition may use the browser vendor's speech service; the local file planner itself does not require a cloud model.
+Voice capture is optional in both interfaces when the browser exposes speech recognition. It places a transcript in the command box and never submits it automatically. The Chrome popup and local workspace report microphone permission, device, network, and no-speech failures beside the voice control. Review the text before running it. Browser speech recognition may use the browser vendor's speech service; the local file planner itself does not require a cloud model.
 
 ## Settings and limits
 
@@ -64,10 +64,10 @@ From the repository root, run the Python and extension suites:
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 py -m unittest discover -s tests -v
-node --test tests/extension.test.mjs
+node --test tests/extension.test.mjs tests/ui.test.mjs
 ```
 
-The extension tests use Node.js 22 in CI. [GitHub Actions](https://github.com/Perumal100/RelayPilot/actions) runs both suites for PRs to `develop`. These tests cover the supported workflows and HTTP boundaries; they do not substitute for an interactive hardware trial.
+The extension and local UI tests use Node.js 22 in CI. [GitHub Actions](https://github.com/Perumal100/RelayPilot/actions) runs the Python and Node suites for PRs to `develop`. These tests cover the supported workflows, HTTP boundaries, and voice state handling; they do not substitute for an interactive hardware trial.
 
 For a Python-equipped Windows machine, `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` creates `dist\RelayPilot.pyz`. Run it with `py dist\RelayPilot.pyz`. This is a portable Python package, not an installer or a cloud deployment link.
 

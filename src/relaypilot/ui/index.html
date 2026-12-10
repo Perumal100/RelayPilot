@@ -13,7 +13,7 @@
   <header><div class="brand"><div class="mark">↗</div>RelayPilot</div><div class="status"><i class="dot"></i><span>Local executor · explicit control</span></div></header>
   <section class="layout">
     <article class="card workspace"><div class="eyebrow">Your autonomous workspace</div><h1>Speak naturally.<br>Act deliberately.</h1><p>RelayPilot plans locally, enforces your grants outside the model, and shows the evidence behind every result.</p>
-      <div class="composer"><textarea id="command" aria-label="Task command">Find the newest PDF in Downloads, copy it to Documents, open the copy, and tell me where you saved it.</textarea><div class="composer-footer"><span class="hint" id="voiceHint">Dictate or type, then explicitly run.</span><div class="actions"><button class="icon" id="voice" title="Start voice capture" aria-label="Start voice capture">◉</button><button class="secondary" id="stop">Stop</button><button class="primary" id="run">Run task</button></div></div></div>
+      <div class="composer"><textarea id="command" aria-label="Task command">Find the newest PDF in Downloads, copy it to Documents, open the copy, and tell me where you saved it.</textarea><div class="composer-footer"><span class="hint" id="voiceHint" role="status" aria-live="polite">Dictate or type, then explicitly run.</span><div class="actions"><button class="icon" id="voice" title="Start voice capture" aria-label="Start voice capture" aria-pressed="false">◉</button><button class="secondary" id="stop">Stop</button><button class="primary" id="run">Run task</button></div></div></div>
       <div class="footer-note">Voice capture never starts a task by itself. Sign-in, MFA, purchases, publishing, and destructive work always hand off to you.</div>
     </article>
     <aside><section class="card list"><h2>Recent activity</h2><div id="history"><div class="run"><div class="run-head"><strong>Ready for a task</strong><span class="pill">local</span></div><p>Your run history stays on this PC.</p></div></div></section><section class="card controls"><h2>Active grants</h2><div id="scopes">Loading local scopes…</div></section></aside>
@@ -28,6 +28,66 @@
     function showPreview(result){previewBody.replaceChildren();preview.hidden=true;const url=result.preview_url;if(!url||!/^\/api\/preview\/[A-Za-z0-9_-]{32}$/.test(url))return;const isImage=String(result.preview_type).startsWith('image/');if(!isImage&&result.preview_type!=='application/pdf')return;const viewer=document.createElement(isImage?'img':'iframe');viewer.src=url;if(isImage)viewer.alt=result.preview_name||'Selected picture';else viewer.title=result.preview_name||'Selected PDF';viewer.onload=()=>{previewStatus.textContent=isImage?'Image loaded in RelayPilot':'PDF preview response loaded'};viewer.onerror=()=>{previewStatus.textContent='Preview failed to load; try the default viewer or run again.'};previewStatus.textContent='Loading '+(result.preview_name||'selected file')+'…';previewBody.append(viewer);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open preview in a new tab';previewBody.append(link);preview.hidden=false}
     async function refresh(){const data=await api('/api/snapshot');history.innerHTML=data.history.length?data.history.map(item=>`<div class="run"><div class="run-head"><strong>${escape(item.command)}</strong><span class="pill">${escape(item.state)}</span></div><p>${escape(item.at)}</p></div>`).join(''):'<div class="run"><strong>No local runs yet</strong><p>Evidence appears here after a task.</p></div>';scopes.innerHTML=`<div class="scope"><label>Read from</label><div>${escape(data.folders.downloads)}</div></div><div class="scope"><label>Write to</label><div>${escape(data.folders.documents)}</div></div><div class="scope"><label>Read-only sites</label><div>${data.sites.map(escape).join(', ')}</div></div>`}
     run.addEventListener('click',async()=>{run.disabled=true;status.textContent='Running locally…';try{const result=await api('/api/run',{command:command.value});showEvents(result);showPreview(result);await refresh()}catch(error){showEvents({state:'blocked',reason:'Local UI connection failed: '+error.message});showPreview({})}finally{run.disabled=false}});stop.addEventListener('click',async()=>{const result=await api('/api/stop',{});status.textContent=result.status});
-    const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;let recognition;if(SpeechRecognition){recognition=new SpeechRecognition();recognition.continuous=true;recognition.interimResults=true;let base='';recognition.onstart=()=>{base=command.value;voice.classList.add('voice-active');voiceHint.textContent='Listening… review the text, then explicitly run.'};recognition.onresult=e=>{let words='';for(let i=e.resultIndex;i<e.results.length;i++)words+=e.results[i][0].transcript;command.value=(base+' '+words).trim()};recognition.onend=()=>{voice.classList.remove('voice-active');voiceHint.textContent='Voice captured. Review it, then explicitly run.'};voice.addEventListener('click',()=>voice.classList.contains('voice-active')?recognition.stop():recognition.start())}else{voice.disabled=true;voice.title='Use Wispr or browser dictation in this command box';voiceHint.textContent='Use Wispr or browser dictation; this browser does not expose voice capture.'}command.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();run.click()}});refresh();
+    const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+    let recognition;
+    if(SpeechRecognition){
+      recognition=new SpeechRecognition();
+      recognition.continuous=true;
+      recognition.interimResults=true;
+      let base='',starting=false,voiceError=false,captured=false;
+      const setVoiceActive=active=>{
+        voice.classList[active?'add':'remove']('voice-active');
+        voice.setAttribute('aria-pressed',String(active));
+        voice.setAttribute('aria-label',active?'Stop voice capture':'Start voice capture');
+        voice.title=active?'Stop voice capture':'Start voice capture';
+      };
+      recognition.onstart=()=>{
+        starting=false;voiceError=false;captured=false;base=command.value;
+        setVoiceActive(true);voiceHint.textContent='Listening… speak your command.';
+      };
+      recognition.onresult=e=>{
+        if(voiceError)return;
+        const words=Array.from(e.results,result=>result[0]?.transcript||'').join(' ').trim();
+        if(!words)return;
+        captured=true;command.value=(base+' '+words).trim();
+        voiceHint.textContent='Transcript captured. Review it before Run task.';
+      };
+      recognition.onerror=e=>{
+        starting=false;voiceError=true;setVoiceActive(false);
+        const messages={
+          'not-allowed':'Microphone permission denied. Allow access in the browser or type your command.',
+          'service-not-allowed':'Speech service unavailable. Check browser settings or type your command.',
+          'audio-capture':'No microphone audio was captured. Check your device or type your command.',
+          'no-speech':'No speech detected. Try again or type your command.',
+          network:'Speech service network error. Try again or type your command.',
+          aborted:'Voice capture stopped. Review any transcript before Run task.'
+        };
+        voiceHint.textContent=messages[e.error]||'Voice capture failed. Try again or type your command.';
+      };
+      recognition.onend=()=>{
+        starting=false;setVoiceActive(false);
+        if(!voiceError)voiceHint.textContent=captured
+          ?'Voice capture stopped. Review the transcript before Run task.'
+          :'No speech captured. Try again or type your command.';
+      };
+      voice.addEventListener('click',()=>{
+        try{
+          if(starting||voice.classList.contains('voice-active')){
+            voiceHint.textContent='Stopping voice capture…';recognition.stop();
+          }else{
+            starting=true;voiceError=false;
+            voiceHint.textContent='Waiting for microphone…';recognition.start();
+          }
+        }catch{
+          starting=false;setVoiceActive(false);
+          voiceHint.textContent='Microphone could not start. Try again or type your command.';
+        }
+      });
+    }else{
+      voice.disabled=true;voice.title='Use Wispr or browser dictation in this command box';
+      voiceHint.textContent='Use Wispr or browser dictation; this browser does not expose voice capture.';
+    }
+    command.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();run.click()}});
+    refresh();
   </script>
 </body></html>

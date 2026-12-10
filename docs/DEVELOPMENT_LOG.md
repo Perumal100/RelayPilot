@@ -116,3 +116,9 @@
 - Recognition errors survive the subsequent end event, and a synchronous start failure is shown rather than silently ignored. Speech continues to fill only the command box; Run task remains an explicit click.
 - All ten Node extension tests passed locally, including mock recognition sessions and verification that speech never submits a task automatically. Chrome microphone permission and service behavior still need an interactive trial.
 
+## 2026-12-10 (America/New_York)
+
+- Brought the local workspace voice feedback into line with the Chrome popup: listening, transcript-ready, no-speech, permission, audio, service, network, and start-failure states are visible beside the microphone control. Recognition errors survive the end event.
+- Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
+- Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
+
