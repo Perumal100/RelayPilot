@@ -122,3 +122,9 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-11 (America/New_York)
+
+- Corrected the local PDF preview so an iframe load event cannot turn an HTTP error page into a success message. The UI verifies the scoped response status, PDF MIME type, and nonempty bounded bytes before constructing a viewer from a temporary browser URL.
+- Rejected or changed-file preview responses now show an unavailable state without a viewer. A verified response says its bytes were checked and asks the user to confirm the document is visible; a new run releases the previous temporary URL.
+- Added UI regression cases for rejected responses, wrong MIME types, verified bytes, and URL cleanup. All 15 Node tests passed locally. Interactive PDF rendering and native viewer visibility still need a Windows desktop trial.
+

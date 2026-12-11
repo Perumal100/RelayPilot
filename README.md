@@ -39,7 +39,7 @@ Enter one of these supported local commands and click **Run task** or press `Ctr
 | `Open my local disk D` | Requests a launch only if `D:\` is explicitly allowed in `readable_folders`. |
 | `Open Heat-Signal and report the visible status` | Reads the specifically granted Heat-Signal HTTPS site; connectivity is required. |
 
-Windows accepting a file launch does not prove that a separate viewer window appeared. RelayPilot reports `launch_requested` for that outcome. For supported images and PDFs, the local workspace also shows a short-lived preview of the selected file. The preview checks the folder grant again and expires or becomes invalid if the file changes. Other file types have no in-app preview.
+Windows accepting a file launch does not prove that a separate viewer window appeared. RelayPilot reports `launch_requested` for that outcome. For supported images and PDFs, the local workspace also shows a short-lived preview of the selected file. The preview checks the folder grant again and expires or becomes invalid if the file changes. For PDFs, the workspace verifies the preview HTTP response and PDF bytes before creating a viewer; it reports an unavailable preview on a rejected response and still asks you to check that the document is visible. Other file types have no in-app preview.
 
 ## Chrome companion
 

@@ -36,6 +36,8 @@ The Chrome popup now consumes the same local preview response: it renders a sele
 
 Preview delivery now opens the selected file and validates the open handle's size, modification time, device, and file ID before sending HTTP success headers. A replaced file with identical size and timestamp receives a conflict response; a missing file receives not found. The handler owns and closes the open handle after streaming. This reduces false success responses when a file changes between selection and preview delivery; it does not prove a separate native viewer appeared.
 
+The local PDF preview now fetches the scoped token once, checks HTTP success, PDF MIME type, and nonempty bounded bytes, then creates a viewer from those bytes. A rejected or changed-file response produces a visible preview error instead of a loaded claim. The preview releases its temporary browser URL when another task runs. The UI still asks the user to verify that the document is visible, because loading a frame does not prove rendering or a native viewer launch.
+
 ## Resume steps
 
 1. Run `py -m unittest discover -s tests -v`.

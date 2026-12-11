@@ -25,9 +25,44 @@
     const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     async function api(path,body){const response=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});return response.json()}
     function showEvents(result){events.innerHTML='';const items=result.events?.length?result.events:[{message:result.reason||'No result',evidence:''}];items.forEach((event,index)=>{const node=document.createElement('div');node.className='event';node.dataset.state=index===items.length-1?result.state:'';node.innerHTML=`<strong>${escape(event.message)}</strong><p>${escape(event.evidence||result.reason||'')}</p>`;events.append(node)});const labels={launch_requested:'Launch requested — verify the viewer window'};status.textContent=labels[result.state]||(result.state||'idle').replace(/^./,c=>c.toUpperCase())}
-    function showPreview(result){previewBody.replaceChildren();preview.hidden=true;const url=result.preview_url;if(!url||!/^\/api\/preview\/[A-Za-z0-9_-]{32}$/.test(url))return;const isImage=String(result.preview_type).startsWith('image/');if(!isImage&&result.preview_type!=='application/pdf')return;const viewer=document.createElement(isImage?'img':'iframe');viewer.src=url;if(isImage)viewer.alt=result.preview_name||'Selected picture';else viewer.title=result.preview_name||'Selected PDF';viewer.onload=()=>{previewStatus.textContent=isImage?'Image loaded in RelayPilot':'PDF preview response loaded'};viewer.onerror=()=>{previewStatus.textContent='Preview failed to load; try the default viewer or run again.'};previewStatus.textContent='Loading '+(result.preview_name||'selected file')+'…';previewBody.append(viewer);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open preview in a new tab';previewBody.append(link);preview.hidden=false}
+    let previewGeneration=0,previewObjectUrl;
+    async function showPreview(result){
+      const generation=++previewGeneration;
+      previewBody.replaceChildren();preview.hidden=true;
+      if(previewObjectUrl){URL.revokeObjectURL(previewObjectUrl);previewObjectUrl=undefined}
+      const url=result.preview_url;
+      if(!url||!/^\/api\/preview\/[A-Za-z0-9_-]{32}$/.test(url))return;
+      const isImage=String(result.preview_type).startsWith('image/');
+      if(!isImage&&result.preview_type!=='application/pdf')return;
+      preview.hidden=false;
+      previewStatus.textContent='Loading '+(result.preview_name||'selected file')+'…';
+      let viewerUrl=url;
+      if(!isImage){
+        try{
+          const response=await fetch(url,{cache:'no-store'});
+          if(!response.ok||response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/pdf')throw new Error('PDF preview response was not a PDF');
+          const blob=await response.blob();
+          if(!blob.size||blob.size>64*1024*1024)throw new Error('PDF preview size is invalid');
+          if(generation!==previewGeneration)return;
+          viewerUrl=URL.createObjectURL(blob);
+          previewObjectUrl=viewerUrl;
+        }catch{
+          if(generation===previewGeneration)previewStatus.textContent='PDF preview unavailable; run the task again.';
+          return;
+        }
+      }
+      if(generation!==previewGeneration)return;
+      const viewer=document.createElement(isImage?'img':'iframe');
+      viewer.src=viewerUrl;
+      if(isImage)viewer.alt=result.preview_name||'Selected picture';else viewer.title=result.preview_name||'Selected PDF';
+      viewer.onload=()=>{if(generation===previewGeneration)previewStatus.textContent=isImage?'Image loaded in RelayPilot':'PDF bytes verified; check that the document is visible.'};
+      viewer.onerror=()=>{if(generation===previewGeneration)previewStatus.textContent='Preview failed to load; try the default viewer or run again.'};
+      previewBody.append(viewer);
+      const link=document.createElement('a');link.href=viewerUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open preview in a new tab';previewBody.append(link);
+      if(!isImage)previewStatus.textContent='PDF bytes verified; opening preview…';
+    }
     async function refresh(){const data=await api('/api/snapshot');history.innerHTML=data.history.length?data.history.map(item=>`<div class="run"><div class="run-head"><strong>${escape(item.command)}</strong><span class="pill">${escape(item.state)}</span></div><p>${escape(item.at)}</p></div>`).join(''):'<div class="run"><strong>No local runs yet</strong><p>Evidence appears here after a task.</p></div>';scopes.innerHTML=`<div class="scope"><label>Read from</label><div>${escape(data.folders.downloads)}</div></div><div class="scope"><label>Write to</label><div>${escape(data.folders.documents)}</div></div><div class="scope"><label>Read-only sites</label><div>${data.sites.map(escape).join(', ')}</div></div>`}
-    run.addEventListener('click',async()=>{run.disabled=true;status.textContent='Running locally…';try{const result=await api('/api/run',{command:command.value});showEvents(result);showPreview(result);await refresh()}catch(error){showEvents({state:'blocked',reason:'Local UI connection failed: '+error.message});showPreview({})}finally{run.disabled=false}});stop.addEventListener('click',async()=>{const result=await api('/api/stop',{});status.textContent=result.status});
+    run.addEventListener('click',async()=>{run.disabled=true;status.textContent='Running locally…';try{const result=await api('/api/run',{command:command.value});showEvents(result);await Promise.all([showPreview(result),refresh()])}catch(error){showEvents({state:'blocked',reason:'Local UI connection failed: '+error.message});await showPreview({})}finally{run.disabled=false}});stop.addEventListener('click',async()=>{const result=await api('/api/stop',{});status.textContent=result.status});
     const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
     let recognition;
     if(SpeechRecognition){
