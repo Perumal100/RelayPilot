@@ -1,5 +1,6 @@
-import {classifyCommand} from "./commands.mjs";
+import {classifyCommand, isConsequentialDestination} from "./commands.mjs";
 import {findVisiblePage} from "./page-find.mjs";
+import {findVisibleLink} from "./page-link.mjs";
 import {readVisiblePage} from "./page-read.mjs";
 
 async function activeTab() {
@@ -32,6 +33,17 @@ async function findActivePage(phrase) {
   return page;
 }
 
+async function linkOnActivePage(label) {
+  const tab = await activeTab();
+  if (!tab?.id) throw new Error("No active browser tab is available.");
+  const [result] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: findVisibleLink, args: [label]});
+  const page = result?.result;
+  if (!page || !Array.isArray(page.destinations) || typeof page.truncated !== "boolean") {
+    throw new Error("Chrome could not inspect links on this page. Select a normal website tab and try again.");
+  }
+  return page;
+}
+
 async function openTab(url, label) {
   const tab = await chrome.tabs.create({url});
   if (!Number.isInteger(tab?.id)) throw new Error("Chrome did not confirm that it created a tab.");
@@ -49,6 +61,21 @@ async function runBrowserCommand(command) {
   if (plan.kind === "browser-open") {
     return openTab(plan.url, plan.label);
   }
+  if (plan.kind === "browser-open-link") {
+    const page = await linkOnActivePage(plan.label);
+    if (page.truncated) return {state: "blocked", message: "Only the first 5000 links were checked; the exact link name cannot be verified across this page."};
+    if (page.destinations.length !== 1) {
+      const reason = page.destinations.length > 1 ? "More than one destination has that visible link name." : "No visible link has that exact name.";
+      return {state: "blocked", message: reason};
+    }
+    let url;
+    try { url = new URL(page.destinations[0]); } catch { /* An invalid destination is blocked below. */ }
+    if (!url || url.protocol !== "https:" || !url.hostname || url.username || url.password || isConsequentialDestination(url.href)) {
+      return {state: "blocked", message: "The matched link's destination is not an approved routine HTTPS page."};
+    }
+    const opened = await openTab(url.href, `link “${plan.label}”`);
+    return {...opened, evidence: `Source: ${page.url || "active tab"}\nDestination: ${url.href}`};
+  }
   if (plan.kind === "browser-read") {
     const page = await readActivePage();
     if (!page.text.trim()) return {state: "blocked", message: "No visible page text was available in the active tab's main document."};
@@ -64,8 +91,9 @@ async function runBrowserCommand(command) {
   }
   if (plan.kind === "browser-unsupported") return {state: "blocked", message: "Summarization is not configured. Try “read this page” to inspect visible text."};
   if (plan.kind === "browser-invalid-find") return {state: "blocked", message: "Enter a phrase of 1–120 characters to find on this page."};
+  if (plan.kind === "browser-invalid-link") return {state: "blocked", message: "Enter an exact visible link name of 1–120 characters."};
   if (plan.kind === "browser-invalid-url") return {state: "blocked", message: "Enter one full HTTPS URL without spaces or embedded credentials."};
-  return {state: "blocked", message: "Use a local RelayPilot command, “search Google …”, “open Gmail/Drive/Calendar”, “open https://…”, “read this page”, or “find … on this page”."};
+  return {state: "blocked", message: "Use a local RelayPilot command, “search Google …”, “open Gmail/Drive/Calendar”, “open https://…”, “read this page”, “find … on this page”, or “open link … on this page”."};
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

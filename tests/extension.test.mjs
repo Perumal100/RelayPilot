@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {classifyCommand} from "../extension/commands.mjs";
 import {localPreview} from "../extension/preview.mjs";
 import {findVisiblePage} from "../extension/page-find.mjs";
+import {findVisibleLink} from "../extension/page-link.mjs";
 import {readVisiblePage} from "../extension/page-read.mjs";
 
 const previewPath = `/api/preview/${"A".repeat(32)}`;
@@ -26,8 +27,29 @@ test("browser requests route to Chrome while local file requests stay local", ()
   assert.equal(classifyCommand("Read this page").kind, "browser-read");
   assert.deepEqual(classifyCommand('Find "Quarterly revenue" on this page'), {kind: "browser-find", phrase: "Quarterly revenue"});
   assert.deepEqual(classifyCommand("Search current tab for delete"), {kind: "browser-find", phrase: "delete"});
+  assert.deepEqual(classifyCommand('Open link "Quarterly report" on this page'), {kind: "browser-open-link", label: "Quarterly report"});
   assert.equal(classifyCommand("Open the latest picture in my Downloads").kind, "local");
   assert.equal(classifyCommand('Open "C:\\Users\\USER\\Downloads\\Share.pdf"').kind, "local");
+});
+
+test("exact visible link lookup ignores hidden links and detects ambiguity", () => {
+  const saved = {document: globalThis.document, location: globalThis.location};
+  const link = (innerText, href, visible = true) => ({innerText, href, getClientRects: () => visible ? [1] : []});
+  globalThis.document = {title: "Reports", querySelectorAll: () => [
+    link("Quarterly  report", "https://example.test/q1"),
+    link("Quarterly report", "https://example.test/q1"),
+    link("Quarterly report", "https://example.test/hidden", false),
+  ]};
+  globalThis.location = {href: "https://example.test/reports"};
+  try {
+    assert.deepEqual(findVisibleLink("quarterly report"), {
+      title: "Reports", url: "https://example.test/reports", destinations: ["https://example.test/q1"], truncated: false,
+    });
+    globalThis.document.querySelectorAll = () => [link("Quarterly report", "https://example.test/q1"), link("Quarterly report", "https://example.test/q2")];
+    assert.equal(findVisibleLink("Quarterly report").destinations.length, 2);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 });
 
 test("page phrase search counts only the visible bounded snapshot and escapes metacharacters", () => {
@@ -70,6 +92,8 @@ test("explicit web navigation rejects insecure, malformed, and consequential tar
   assert.equal(classifyCommand("Open https://user:password@example.com").kind, "browser-invalid-url");
   assert.equal(classifyCommand("Open https://example.com/with a space").kind, "browser-invalid-url");
   assert.equal(classifyCommand("Open https://example.com/delete").kind, "handoff");
+  assert.equal(classifyCommand("Open link Delete on this page").kind, "handoff");
+  assert.equal(classifyCommand("Open link '' on this page").kind, "browser-invalid-link");
 });
 
 test("read-only search terms do not become consequential actions", () => {
@@ -222,6 +246,8 @@ test("background performs only the requested browser action", async () => {
   let rejectNextTab = false;
   let omitNextTabId = false;
   let searchTarget;
+  let linkTarget;
+  let linkResult = {title: "Reports", url: "https://example.test/reports", destinations: ["https://example.test/q1"], truncated: false};
   let findResult = {title: "Example", url: "https://example.test", count: 2,
     snippets: ["Revenue rose", "Revenue fell"], scannedCharacters: 200, truncated: false};
   let readResult = {title: "Example", url: "https://example.test", text: "Visible page text", truncated: false};
@@ -235,6 +261,10 @@ test("background performs only the requested browser action", async () => {
     }},
     scripting: {executeScript: async options => {
       reads++;
+      if (options.func === findVisibleLink) {
+        linkTarget = options;
+        return [{result: linkResult}];
+      }
       if (options.args) {
         searchTarget = options;
         return [{result: findResult}];
@@ -261,16 +291,34 @@ test("background performs only the requested browser action", async () => {
     assert.equal(site.state, "launch_requested");
     assert.equal(site.evidence, "https://example.com/report?q=1");
     assert.equal(opened[4], site.evidence);
+    const link = await send('Open link "Quarterly report" on this page');
+    assert.equal(link.state, "launch_requested");
+    assert.equal(opened[5], "https://example.test/q1");
+    assert.match(link.evidence, /Source: https:\/\/example.test\/reports/);
+    assert.match(link.evidence, /Destination: https:\/\/example.test\/q1/);
+    assert.equal(linkTarget.target.tabId, 7);
+    assert.deepEqual(linkTarget.args, ["Quarterly report"]);
+    linkResult = {...linkResult, truncated: true};
+    assert.match((await send("Open link Quarterly report on this page")).message, /first 5000 links/);
+    linkResult = {...linkResult, truncated: false};
+    linkResult = {...linkResult, destinations: ["https://example.test/q1", "https://example.test/q2"]};
+    assert.equal((await send("Open link Quarterly report on this page")).state, "blocked");
+    linkResult = {...linkResult, destinations: ["javascript:alert(1)"]};
+    assert.equal((await send("Open link Quarterly report on this page")).state, "blocked");
+    linkResult = {...linkResult, destinations: ["https://example.test/delete"]};
+    assert.equal((await send("Open link Quarterly report on this page")).state, "blocked");
+    linkResult = {...linkResult, destinations: []};
+    assert.match((await send("Open link Quarterly report on this page")).message, /No visible link/);
     rejectNextTab = true;
     assert.equal((await send("Open https://example.com/")).state, "blocked");
-    assert.equal(opened.length, 5);
+    assert.equal(opened.length, 6);
     omitNextTabId = true;
     assert.equal((await send("Open https://example.com/")).state, "blocked");
     const page = await send("Read this page");
     assert.equal(page.state, "completed");
     assert.equal(page.evidence, "Visible page text");
     assert.equal(readTarget.func, readVisiblePage);
-    assert.equal(reads, 1);
+    assert.equal(reads, 7);
     readResult = {...readResult, text: "a".repeat(700), truncated: true};
     const excerpt = await send("Read this page");
     assert.match(excerpt.message, /More text exists beyond this excerpt/);
@@ -284,7 +332,7 @@ test("background performs only the requested browser action", async () => {
     assert.equal(searchTarget.target.tabId, 7);
     assert.equal(searchTarget.func, findVisiblePage);
     assert.deepEqual(searchTarget.args, ["revenue"]);
-    assert.equal(reads, 4);
+    assert.equal(reads, 10);
     findResult = {...findResult, count: 0, snippets: [], scannedCharacters: 100_000, truncated: true};
     const partial = await send("Find revenue on this page");
     assert.match(partial.message, /first 100000 visible characters/);
@@ -292,7 +340,7 @@ test("background performs only the requested browser action", async () => {
     assert.equal(partial.evidence, "No matching excerpt.");
     assert.equal((await send("Summarize this page")).state, "blocked");
     assert.equal((await send("Delete this page")).state, "handoff");
-    assert.equal(reads, 5);
+    assert.equal(reads, 11);
   } finally {
     globalThis.chrome = saved;
   }

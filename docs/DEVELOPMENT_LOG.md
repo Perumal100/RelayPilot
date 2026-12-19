@@ -122,3 +122,9 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-19 (America/New_York)
+
+- Added `Open link "name" on this page` to the Chrome companion. It finds exact rendered link text in the active tab's main document, deduplicates destinations, and opens a new tab only for one routine HTTPS target. Missing, ambiguous, insecure, and consequential targets are blocked rather than guessed.
+- The result records the source and destination URL and continues to report Chrome tab creation rather than claiming page load. The scan stops after 5,000 links and labels incomplete searches. Bumped the unpacked extension to 0.10.0.
+- Added regression coverage for exact matching, hidden links, ambiguity, destination restrictions, and tab evidence. All 13 Node tests passed locally. Live Chrome navigation still requires an interactive trial.
+
