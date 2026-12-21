@@ -489,6 +489,47 @@ class RelayEngineTests(unittest.TestCase):
             server.server_close()
             worker.join(timeout=2)
 
+    def test_local_api_rejects_invalid_and_oversized_json_without_running(self) -> None:
+        service = RelayService(Path(self.temp.name) / "body-settings.json")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(service))
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            for body, expected_status in [
+                (b"{", 400),
+                (b"[]", 400),
+                (b"\xff", 400),
+                (b'{"command":null}', 400),
+                (b" " * (64 * 1024 + 1), 413),
+            ]:
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
+                try:
+                    connection.request("POST", "/api/run", body=body, headers={"Content-Type": "application/json"})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, expected_status)
+                    self.assertIn("error", json.loads(response.read()))
+                finally:
+                    connection.close()
+
+            for content_length, expected_status in [(None, 411), ("invalid", 400), ("-1", 400)]:
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
+                try:
+                    connection.putrequest("POST", "/api/run")
+                    connection.putheader("Content-Type", "application/json")
+                    if content_length is not None:
+                        connection.putheader("Content-Length", content_length)
+                    connection.endheaders()
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, expected_status)
+                    response.read()
+                finally:
+                    connection.close()
+            self.assertEqual(service.history.recent(), [])
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=2)
+
     def test_local_api_allows_only_its_own_ui_and_chrome_extensions(self) -> None:
         self.assertTrue(_allowed_origin("http://127.0.0.1:8721", 8721))
         self.assertTrue(_allowed_origin("chrome-extension://" + "a" * 32, 8721))
