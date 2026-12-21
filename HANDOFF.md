@@ -30,6 +30,8 @@ The Chrome companion can explicitly open Gmail, Google Drive, Google Calendar, G
 
 The local HTTP bridge now checks the loopback Host, restricts browser Origins to its own UI and Chrome extension origins, and requires JSON for POST. Cross-site requests cannot invoke `/api/run` or read `/api/snapshot` through a browser. The loopback server still accepts explicit local command-line clients without an Origin header.
 
+The local bridge now validates the JSON request body before dispatch. It rejects missing or invalid Content-Length, malformed UTF-8/JSON, non-object payloads, non-text commands, and requests over 64 KiB with explicit HTTP errors. These rejected inputs do not create run history. The normal UI and extension send valid JSON objects and continue to use the same endpoints.
+
 The local workspace now offers a short-lived in-app preview for selected images and PDFs. The engine records the file selected after a Windows launch request; the service issues an opaque preview token, rechecks the file scope and modification time, and streams it to the local UI. The visible image load is distinct from the native viewer launch state. Unsupported formats still use the native viewer alone.
 
 The Chrome popup now consumes the same local preview response: it renders a selected image once loaded and provides a PDF preview link. It validates the local token path and supported MIME type before constructing a loopback URL, clears stale previews on each run, and never treats a PDF link as proof that the document opened. Reload the unpacked extension after updating this branch. Visual behavior in Chrome still needs an interactive pass.

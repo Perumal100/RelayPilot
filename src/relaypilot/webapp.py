@@ -29,6 +29,13 @@ _PREVIEW_MIME = {
 }
 _PREVIEW_MAX_BYTES = 64 * 1024 * 1024
 _PREVIEW_SECONDS = 600
+_MAX_JSON_BYTES = 64 * 1024
+
+
+class RequestBodyError(ValueError):
+    def __init__(self, status: HTTPStatus, message: str) -> None:
+        self.status = status
+        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -170,9 +177,17 @@ def make_handler(service: RelayService):
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
                 self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "JSON content type required"})
                 return
-            payload = self._body_json()
+            try:
+                payload = self._body_json()
+            except RequestBodyError as error:
+                self._send_json(error.status, {"error": str(error)})
+                return
             if self.path == "/api/run":
-                self._send_json(HTTPStatus.OK, service.run(str(payload.get("command", ""))))
+                command = payload.get("command")
+                if not isinstance(command, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Command must be text"})
+                    return
+                self._send_json(HTTPStatus.OK, service.run(command))
             elif self.path == "/api/stop":
                 self._send_json(HTTPStatus.OK, service.stop())
             else:
@@ -188,11 +203,27 @@ def make_handler(service: RelayService):
             self.end_headers()
 
         def _body_json(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0"))
+            raw_length = self.headers.get("Content-Length")
+            if raw_length is None:
+                raise RequestBodyError(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required")
             try:
-                return json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
-            except json.JSONDecodeError:
-                return {}
+                length = int(raw_length)
+            except ValueError as error:
+                raise RequestBodyError(HTTPStatus.BAD_REQUEST, "Invalid Content-Length") from error
+            if length < 0:
+                raise RequestBodyError(HTTPStatus.BAD_REQUEST, "Invalid Content-Length")
+            if length > _MAX_JSON_BYTES:
+                raise RequestBodyError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "JSON request is too large")
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise RequestBodyError(HTTPStatus.BAD_REQUEST, "Incomplete JSON request")
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise RequestBodyError(HTTPStatus.BAD_REQUEST, "Invalid JSON request") from error
+            if not isinstance(payload, dict):
+                raise RequestBodyError(HTTPStatus.BAD_REQUEST, "JSON request must be an object")
+            return payload
 
         def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
             self._send_bytes(status, "application/json; charset=utf-8", json.dumps(payload).encode("utf-8"))
