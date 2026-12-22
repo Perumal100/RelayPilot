@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-22 (America/New_York)
+
+- Changed Recent activity to scan backward through at most the last 1 MiB of the local JSONL log. It no longer reads the full file for a small recent-history request, and it skips partial, malformed UTF-8/JSON, or wrong-shape records without failing the workspace snapshot.
+- Added a regression test with a truncated tail and enough records to cross read chunks. Both focused history tests passed locally. If unusable tail data fills the scan budget, the UI may show fewer older entries; history data is never modified by this reader.
+

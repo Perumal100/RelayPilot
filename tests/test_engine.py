@@ -309,6 +309,20 @@ class RelayEngineTests(unittest.TestCase):
         self.assertIn("token=[redacted]", str(record["command"]))
         self.assertNotIn("secret-value", str(record))
 
+    def test_recent_history_skips_partial_records_and_reads_across_chunks(self) -> None:
+        history = RunHistory(Path(self.temp.name) / "history.jsonl")
+        records = [
+            {"at": "2026-12-22T00:00:00+00:00", "command": f"Task {index}", "state": "completed"}
+            for index in range(250)
+        ]
+        content = b"".join((json.dumps(record) + "\n").encode("utf-8") for record in records)
+        history.path.write_bytes(content + b"not JSON\n\xff\n[]\n{")
+        self.assertEqual([record["command"] for record in history.recent(3)], ["Task 249", "Task 248", "Task 247"])
+        many = history.recent(150)
+        self.assertEqual(len(many), 150)
+        self.assertEqual(many[-1]["command"], "Task 100")
+        self.assertEqual(history.recent(0), [])
+
     def test_timeout_is_reconciled_before_any_retry(self) -> None:
         attempts = 0
 

@@ -8,6 +8,8 @@ The connected `Open Heat-Signal and report the visible status` workflow is now a
 
 The local settings file makes allowed folders/sites editable, and a local JSONL history records redacted run evidence. `scripts/package.ps1` produces `dist\\RelayPilot.pyz`; `docs/DEPLOYMENT.md` contains the full trial and GitHub Pages process. The interactive synthetic demo is `demo/index.html` and the manual Pages workflow is `.github/workflows/pages.yml`.
 
+Recent activity now reads backward through at most the last 1 MiB of local history instead of loading the entire file. It skips incomplete, invalid UTF-8/JSON, and wrong-shape records, so an interrupted append does not break the workspace snapshot. If a log has more than 1 MiB of unusable tail data, fewer old entries may be shown; the log is not rewritten or deleted.
+
 Verified in this development environment: automated tests, portable package contents, and a live read-only Heat-Signal status response. The test results are recorded in `docs/DEVELOPMENT_LOG.md`.
 
 The current UI is served locally by `relaypilot.webapp` and launched as an app-style browser window by `relaypilot.app`. It provides optional browser voice capture as transcription only; the user still explicitly runs each task. The local workspace now shows listening, transcript-ready, and recognition error states; an error is not replaced by a success message when the session ends. Validate the visual layout and microphone browser prompt on the interactive Windows desktop after updating from `develop`.
