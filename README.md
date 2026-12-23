@@ -31,7 +31,7 @@ Enter one of these supported local commands and click **Run task** or press `Ctr
 | `Copy the most recent PDF in Downloads to Documents` | Copies and verifies the PDF without opening a viewer. |
 | `How many PDFs are saved in my Downloads folder?` | Counts PDFs in the configured Downloads folder. |
 | `Open the latest PDF in Downloads` | Selects the newest PDF from the configured Downloads folder and requests a launch without copying it. `Most recent PDF` also works. |
-| `Open my oldest PDF on my PC` | Selects the oldest PDF from the configured Downloads folder and requests a launch. It does not search the whole PC. |
+| `Open the oldest PDF in Downloads` | Selects the oldest PDF from the configured Downloads folder and requests a launch. |
 | `Open the latest picture in my Downloads folder` | Selects the newest supported image from Downloads and requests a launch. |
 | `Open "C:\Users\USER\Downloads\Report.pdf"` | Opens that exact file when its parent folder is granted. Quote paths containing spaces. The local workspace also offers a PDF or image preview. |
 | `Open my Downloads folder` or `Open my Documents folder` | Requests a Windows folder launch. |
@@ -40,6 +40,8 @@ Enter one of these supported local commands and click **Run task** or press `Ctr
 | `Open Heat-Signal and report the visible status` | Reads the specifically granted Heat-Signal HTTPS site; connectivity is required. |
 
 Windows accepting a file launch does not prove that a separate viewer window appeared. RelayPilot reports `launch_requested` for that outcome. For supported images and PDFs, the local workspace also shows a short-lived preview of the selected file. The preview checks the folder grant again and expires or becomes invalid if the file changes. Other file types have no in-app preview.
+
+Latest and oldest file discovery currently searches the configured Downloads folder. If you ask for the oldest PDF on the whole PC or a latest PDF or picture in Documents, RelayPilot explains the unsupported scope instead of opening a different folder.
 
 ## Chrome companion
 

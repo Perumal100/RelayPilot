@@ -122,3 +122,9 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-23 (America/New_York)
+
+- Corrected local discovery scope reporting. `Open my oldest PDF on my PC` no longer silently searches Downloads; latest PDF or picture requests naming Documents no longer fall through to opening that folder. These commands now block with a clear Downloads-only scope reason.
+- An oldest-PDF request that says `do not open` now finds the file without launching a viewer. Updated the README example to name Downloads explicitly.
+- Eight focused planner and executor tests passed locally, including supported launches, unsupported scopes, and negated open behavior. GitHub CI will run the complete suite on the PR.
+
