@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-24 (America/New_York)
+
+- Made PDF and picture discovery check Stop during folder enumeration. Count and newest/oldest selection now stream matches instead of retaining a full list, and timestamp selection skips files removed mid-scan.
+- Added a regression test that requests Stop after scanning begins for newest PDF, oldest PDF, newest picture, and PDF count actions. Four focused file workflow tests passed locally. GitHub CI will run the full suite on the PR.
+

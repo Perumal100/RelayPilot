@@ -107,6 +107,24 @@ class RelayEngineTests(unittest.TestCase):
         with self.assertRaises(StopRequested):
             executor.execute(Action("find_newest_pdf", {"folder": self.downloads}), {})
 
+    def test_stop_interrupts_file_discovery_during_folder_scan(self) -> None:
+        for index in range(8):
+            (self.downloads / f"extra-{index}.pdf").write_bytes(b"pdf")
+            (self.downloads / f"extra-{index}.png").write_bytes(b"image")
+        for kind in ("find_newest_pdf", "find_oldest_pdf", "find_newest_image", "count_pdfs"):
+            with self.subTest(kind=kind):
+                checks = 0
+
+                def stop_after_scan_starts() -> bool:
+                    nonlocal checks
+                    checks += 1
+                    return checks >= 3
+
+                executor = LocalExecutor(self.engine.policy, stop_requested=stop_after_scan_starts)
+                with self.assertRaises(StopRequested):
+                    executor.execute(Action(kind, {"folder": self.downloads}), {})
+                self.assertEqual(checks, 3)
+
     def test_untrusted_page_text_cannot_authorize_upload(self) -> None:
         policy = Policy((self.downloads,), (self.documents,))
         with self.assertRaises(PolicyDenied):
