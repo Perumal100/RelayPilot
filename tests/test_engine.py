@@ -229,7 +229,7 @@ class RelayEngineTests(unittest.TestCase):
             raise OSError("No default viewer is configured")
 
         engine = RelayEngine(self.downloads, self.documents, opener=unavailable_viewer)
-        result = engine.run("Open my oldest PDF on my PC")
+        result = engine.run("Open the oldest PDF in Downloads")
 
         self.assertEqual(result.state, RunState.FAILED)
         self.assertIn("Windows could not launch old.pdf", result.reason or "")

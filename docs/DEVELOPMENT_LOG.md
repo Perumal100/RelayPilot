@@ -126,5 +126,5 @@
 
 - Corrected local discovery scope reporting. `Open my oldest PDF on my PC` no longer silently searches Downloads; latest PDF or picture requests naming Documents no longer fall through to opening that folder. These commands now block with a clear Downloads-only scope reason.
 - An oldest-PDF request that says `do not open` now finds the file without launching a viewer. Updated the README example to name Downloads explicitly.
-- Eight focused planner and executor tests passed locally, including supported launches, unsupported scopes, and negated open behavior. GitHub CI will run the complete suite on the PR.
+- Eight focused planner and executor tests passed locally, including supported launches, unsupported scopes, and negated open behavior. The first GitHub CI run exposed an older launch-error test that still used the now-blocked PC-wide wording; its fixture was updated to name Downloads. The full suite will rerun on the PR.
 
