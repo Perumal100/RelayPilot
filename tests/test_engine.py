@@ -152,9 +152,28 @@ class RelayEngineTests(unittest.TestCase):
         self.assertIn("Counted 2 PDFs", result.events[-1].message)
 
     def test_finds_and_opens_oldest_pdf_from_natural_command(self) -> None:
-        result = self.engine.run("Open my oldest PDF on my PC")
+        result = self.engine.run("Open the oldest PDF in Downloads")
         self.assertEqual(result.state, RunState.LAUNCH_REQUESTED)
         self.assertEqual(self.opened, [(self.downloads / "old.pdf").resolve()])
+
+    def test_file_discovery_never_silently_changes_the_named_folder(self) -> None:
+        for command in (
+            "Open my oldest PDF on my PC",
+            "Open the oldest PDF in Documents",
+            "Open the latest PDF in Documents",
+            "Open the latest picture in Documents",
+        ):
+            with self.subTest(command=command):
+                result = self.engine.run(command)
+                self.assertEqual(result.state, RunState.BLOCKED)
+                self.assertIn("Downloads", result.reason or "")
+        self.assertEqual(self.opened, [])
+
+    def test_negated_oldest_pdf_open_only_finds_the_file(self) -> None:
+        result = self.engine.run("Find the oldest PDF in Downloads but do not open it")
+        self.assertEqual(result.state, RunState.COMPLETED)
+        self.assertEqual(self.opened, [])
+        self.assertIn("old.pdf", result.events[-1].message)
 
     def test_opens_latest_pdf_without_copying_it(self) -> None:
         for wording in ("Open the latest PDF in my Downloads", "Open the most recent PDF in Downloads"):
@@ -210,7 +229,7 @@ class RelayEngineTests(unittest.TestCase):
             raise OSError("No default viewer is configured")
 
         engine = RelayEngine(self.downloads, self.documents, opener=unavailable_viewer)
-        result = engine.run("Open my oldest PDF on my PC")
+        result = engine.run("Open the oldest PDF in Downloads")
 
         self.assertEqual(result.state, RunState.FAILED)
         self.assertIn("Windows could not launch old.pdf", result.reason or "")

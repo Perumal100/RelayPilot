@@ -49,20 +49,23 @@ class DeterministicOfflinePlanner:
                 Action("find_newest_pdf", {"folder": downloads}),
                 Action("open_file", {"path": "@newest_pdf"}),
             ]
+        if newest_pdf and "download" not in normalized:
+            raise ValueError("Newest PDF search is supported only in the configured Downloads folder; name Downloads explicitly.")
         if "oldest pdf" in normalized:
+            if "download" not in normalized:
+                raise ValueError("Oldest PDF search is supported only in the configured Downloads folder; name Downloads explicitly.")
             actions = [Action("find_oldest_pdf", {"folder": downloads})]
-            if "open" in normalized:
+            if open_requested:
                 actions.append(Action("open_file", {"path": "@selected_pdf"}))
             return actions
         picture_words = ("picture", "image", "photo")
         newest_words = ("newest", "latest")
-        if "open" in normalized and any(word in normalized for word in picture_words) and any(
+        if open_requested and any(word in normalized for word in picture_words) and any(
             word in normalized for word in newest_words
-        ) and "download" in normalized:
-            return [
-                Action("find_newest_image", {"folder": downloads}),
-                Action("open_file", {"path": "@selected_file"}),
-            ]
+        ):
+            if "download" not in normalized:
+                raise ValueError("Latest picture search is supported only in the configured Downloads folder; name Downloads explicitly.")
+            return [Action("find_newest_image", {"folder": downloads}), Action("open_file", {"path": "@selected_file"})]
         if "open" in normalized and "local disk d" in normalized:
             return [Action("open_path", {"path": Path("D:/")})]
         if "open" in normalized and "download" in normalized:
