@@ -5,7 +5,7 @@ import os
 import shutil
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable, Iterator
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -37,37 +37,34 @@ class LocalExecutor:
         if action.kind == "find_newest_pdf":
             folder = Path(action.arguments["folder"])
             self.policy.authorize(Action("find_newest_pdf", {"folder": folder}))
-            candidates = _pdfs(folder)
-            if not candidates:
+            newest = _select_by_time(_pdfs(folder, self._check_stop), newest=True)
+            if newest is None:
                 raise FileNotFoundError(f"No PDF found in {folder}")
-            newest = max(candidates, key=lambda item: item.stat().st_mtime)
             context["newest_pdf"] = newest.resolve()
             return (f"Found newest PDF: {newest.name}", str(newest.resolve()))
 
         if action.kind == "find_oldest_pdf":
             folder = Path(action.arguments["folder"])
             self.policy.authorize(Action("find_oldest_pdf", {"folder": folder}))
-            candidates = _pdfs(folder)
-            if not candidates:
+            oldest = _select_by_time(_pdfs(folder, self._check_stop), newest=False)
+            if oldest is None:
                 raise FileNotFoundError(f"No PDF found in {folder}")
-            oldest = min(candidates, key=lambda item: item.stat().st_mtime)
             context["selected_pdf"] = oldest.resolve()
             return (f"Found oldest PDF: {oldest.name}", str(oldest.resolve()))
 
         if action.kind == "find_newest_image":
             folder = Path(action.arguments["folder"])
             self.policy.authorize(Action("find_newest_image", {"folder": folder}))
-            candidates = _images(folder)
-            if not candidates:
+            newest = _select_by_time(_images(folder, self._check_stop), newest=True)
+            if newest is None:
                 raise FileNotFoundError(f"No supported picture found in {folder}")
-            newest = max(candidates, key=lambda item: item.stat().st_mtime)
             context["selected_file"] = newest.resolve()
             return (f"Found newest picture: {newest.name}", str(newest.resolve()))
 
         if action.kind == "count_pdfs":
             folder = Path(action.arguments["folder"])
             self.policy.authorize(Action("count_pdfs", {"folder": folder}))
-            count = len(_pdfs(folder))
+            count = sum(1 for _ in _pdfs(folder, self._check_stop))
             context["pdf_count"] = count
             return (f"Counted {count} PDF{'s' if count != 1 else ''}", f"folder={folder.resolve()}; count={count}")
 
@@ -203,15 +200,39 @@ def _sha256(path: Path, check_stop: Callable[[], None] = lambda: None) -> str:
     return digest.hexdigest()
 
 
-def _pdfs(folder: Path) -> list[Path]:
-    return [item for item in folder.rglob("*") if item.is_file() and item.suffix.lower() == ".pdf"]
+def _pdfs(folder: Path, check_stop: Callable[[], None]) -> Iterator[Path]:
+    return _matching_files(folder, {".pdf"}, check_stop)
 
 
 _IMAGE_SUFFIXES = {".avif", ".bmp", ".gif", ".heic", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
 
 
-def _images(folder: Path) -> list[Path]:
-    return [item for item in folder.rglob("*") if item.is_file() and item.suffix.lower() in _IMAGE_SUFFIXES]
+def _images(folder: Path, check_stop: Callable[[], None]) -> Iterator[Path]:
+    return _matching_files(folder, _IMAGE_SUFFIXES, check_stop)
+
+
+def _matching_files(folder: Path, suffixes: set[str], check_stop: Callable[[], None]) -> Iterator[Path]:
+    for item in folder.rglob("*"):
+        check_stop()
+        try:
+            if item.is_file() and item.suffix.lower() in suffixes:
+                yield item
+        except FileNotFoundError:
+            continue  # A file can disappear while the folder is being scanned.
+    check_stop()
+
+
+def _select_by_time(files: Iterable[Path], *, newest: bool) -> Path | None:
+    selected: Path | None = None
+    selected_key: tuple[int, str] | None = None
+    for item in files:
+        try:
+            key = (item.stat().st_mtime_ns, str(item).lower())
+        except FileNotFoundError:
+            continue
+        if selected_key is None or (key > selected_key if newest else key < selected_key):
+            selected, selected_key = item, key
+    return selected
 
 
 class _VisibleTextParser(HTMLParser):
