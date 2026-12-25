@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-25 (America/New_York)
+
+- Fixed an explicit `readable_folders: []` setting so it revokes local read access rather than silently restoring Downloads and Documents. Legacy migration now fills default roots only when that field is absent.
+- Exposed the actual read grant list in the local snapshot and Active grants panel, including a clear empty-grant message. Four focused Python settings tests and all 13 Node UI/extension tests passed locally. GitHub CI will run the full suite on the PR.
+

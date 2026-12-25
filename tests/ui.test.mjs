@@ -7,7 +7,7 @@ const html = readFileSync(new URL("../src/relaypilot/ui/index.html", import.meta
 const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
 assert.ok(script, "local workspace script is present");
 
-function setup(Recognition) {
+function setup(Recognition, readableFolders = ["Downloads", "Documents"]) {
   const elements = new Map();
   const element = () => {
     const classes = new Set();
@@ -25,7 +25,7 @@ function setup(Recognition) {
     document: {querySelector: selector => elements.get(selector)},
     fetch: async (path, options) => {
       requests.push({path, method: options.method});
-      return {json: async () => ({history: [], folders: {downloads: "Downloads", documents: "Documents"}, sites: []})};
+      return {json: async () => ({history: [], folders: {downloads: "Downloads", documents: "Documents"}, readable_folders: readableFolders, sites: []})};
     },
   };
   vm.runInNewContext(script, context, {filename: "relaypilot-ui.js"});
@@ -69,4 +69,11 @@ test("local workspace offers dictation fallback without speech recognition", () 
   const {elements} = setup(null);
   assert.equal(elements.get("#voice").disabled, true);
   assert.match(elements.get("#voiceHint").textContent, /Use Wispr or browser dictation/);
+});
+
+test("local workspace shows an empty read grant instead of the configured Downloads path", async () => {
+  const {elements} = setup(null, []);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(elements.get("#scopes").innerHTML, /No read folders granted/);
+  assert.doesNotMatch(elements.get("#scopes").innerHTML, /<label>Read from<\/label><div>Downloads/);
 });

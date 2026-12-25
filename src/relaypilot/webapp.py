@@ -84,6 +84,7 @@ class RelayService:
     def snapshot(self) -> dict[str, Any]:
         return {
             "folders": {"downloads": self.settings.downloads, "documents": self.settings.documents},
+            "readable_folders": self.settings.readable_folders,
             "sites": self.settings.allowed_sites,
             "history": self.history.recent(8),
             "settings_path": str(self.settings_path),

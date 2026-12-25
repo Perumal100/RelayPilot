@@ -290,6 +290,31 @@ class RelayEngineTests(unittest.TestCase):
         self.assertEqual(restored.allowed_sites, ["perumal100.github.io"])
         self.assertEqual(restored.policy().writable_roots, (self.documents,))
 
+    def test_explicitly_empty_readable_folders_revokes_local_reads(self) -> None:
+        settings_file = Path(self.temp.name) / "revoked-settings.json"
+        settings = RelaySettings.defaults(self.downloads, self.documents)
+        settings.readable_folders = []
+        settings.save(settings_file)
+        restored = RelaySettings.load(settings_file, RelaySettings.defaults(self.downloads, self.documents))
+        self.assertEqual(restored.policy().readable_roots, ())
+        result = RelayEngine(self.downloads, self.documents, settings=restored, opener=self.opened.append).run(
+            "How many PDFs are in Downloads?"
+        )
+        self.assertEqual(result.state, RunState.HANDOFF)
+        self.assertEqual(self.opened, [])
+        service = RelayService(settings_file)
+        self.assertEqual(service.snapshot()["readable_folders"], [])
+
+    def test_legacy_empty_readable_folders_stays_revoked_after_migration(self) -> None:
+        settings_file = Path(self.temp.name) / "legacy-revoked.json"
+        settings_file.write_text(json.dumps({
+            "downloads": str(self.downloads), "documents": str(self.documents),
+            "readable_folders": [], "schema_version": 1,
+        }), encoding="utf-8")
+        restored = RelaySettings.load(settings_file, RelaySettings.defaults(self.downloads, self.documents))
+        self.assertEqual(restored.schema_version, 3)
+        self.assertEqual(restored.policy().readable_roots, ())
+
     def test_engine_uses_the_configured_folder_scopes(self) -> None:
         alternate_downloads = Path(self.temp.name) / "ApprovedDownloads"
         alternate_documents = Path(self.temp.name) / "ApprovedDocuments"
