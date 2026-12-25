@@ -38,7 +38,8 @@ class RelaySettings:
         schema_version = data.get("schema_version", 1)
         if schema_version < 2:
             defaults = cls.defaults(Path(data["downloads"]), Path(data["documents"]))
-            data["readable_folders"] = data.get("readable_folders") or defaults.readable_folders
+            if "readable_folders" not in data:
+                data["readable_folders"] = defaults.readable_folders
             data["allowed_actions"] = sorted(set(data.get("allowed_actions", [])) | set(defaults.allowed_actions))
         elif schema_version < 3:
             # This action is newly introduced in v3, so adding it cannot reverse a prior revocation.
@@ -57,9 +58,8 @@ class RelaySettings:
         temporary.replace(path)
 
     def policy(self) -> Policy:
-        readable = self.readable_folders or [self.downloads, self.documents]
         return Policy(
-            tuple(Path(path) for path in readable),
+            tuple(Path(path) for path in self.readable_folders),
             (Path(self.documents),),
             allowed_sites=set(self.allowed_sites),
             allowed_actions=set(self.allowed_actions),

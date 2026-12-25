@@ -51,7 +51,7 @@ Voice capture is optional in both interfaces when the browser exposes speech rec
 
 ## Settings and limits
 
-Local settings and redacted run history are stored under `%USERPROFILE%\AppData\Local\RelayPilot`. Set `RELAYPILOT_DATA_DIR` before launch to use another local directory. The `settings.json` file contains folder and site grants, not account secrets. By default, the local file workflows use Downloads and Documents.
+Local settings and redacted run history are stored under `%USERPROFILE%\AppData\Local\RelayPilot`. Set `RELAYPILOT_DATA_DIR` before launch to use another local directory. The `settings.json` file contains folder and site grants, not account secrets. By default, the local file workflows use Downloads and Documents. Setting `readable_folders` to `[]` revokes all local read grants; the Active grants panel shows that state, and file tasks require a grant before running.
 
 To allow exact paths on another drive, add the narrow parent folder to `readable_folders` in `settings.json` using JSON escaping (for example, `"D:\\Work"`), then restart RelayPilot. You can then enter `Open "D:\Work\report.pdf"` or `Open "D:\Work\Project Files"`. The existing `Open my local disk D` command requires granting `"D:\\"`. Natural-language file discovery still searches only the named supported folders; an added grant does not start a PC-wide search. `documents` is the copy destination for the supported PDF workflow.
 

@@ -8,6 +8,8 @@ The connected `Open Heat-Signal and report the visible status` workflow is now a
 
 The local settings file makes allowed folders/sites editable, and a local JSONL history records redacted run evidence. `scripts/package.ps1` produces `dist\\RelayPilot.pyz`; `docs/DEPLOYMENT.md` contains the full trial and GitHub Pages process. The interactive synthetic demo is `demo/index.html` and the manual Pages workflow is `.github/workflows/pages.yml`.
 
+An explicit empty `readable_folders` list now revokes all local read grants, including after migration from an older settings schema. Defaults are inserted only when the key is absent in a legacy file. The local snapshot exposes the actual read grant list, and the Active grants panel shows “No read folders granted” for an empty list instead of implying Downloads remains accessible.
+
 Verified in this development environment: automated tests, portable package contents, and a live read-only Heat-Signal status response. The test results are recorded in `docs/DEVELOPMENT_LOG.md`.
 
 The current UI is served locally by `relaypilot.webapp` and launched as an app-style browser window by `relaypilot.app`. It provides optional browser voice capture as transcription only; the user still explicitly runs each task. The local workspace now shows listening, transcript-ready, and recognition error states; an error is not replaced by a success message when the session ends. Validate the visual layout and microphone browser prompt on the interactive Windows desktop after updating from `develop`.
