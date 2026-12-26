@@ -142,11 +142,16 @@ test("popup sends browser tasks to Chrome and renders page text as text", async 
     assert.equal(elements.get("#previewBody").children.length, 1);
     assert.equal(elements.get("#previewBody").children[0].textContent, "Open PDF preview in a new tab");
     assert.match(elements.get("#previewStatus").textContent, /Open it in a tab/);
+    image.onload();
+    image.onerror();
+    assert.match(elements.get("#previewStatus").textContent, /Open it in a tab/);
 
     elements.get("#command").value = "Read this page";
     await elements.get("#run").listeners.click();
     assert.equal(elements.get("#preview").hidden, true);
     assert.deepEqual(elements.get("#previewBody").children, []);
+    image.onload();
+    assert.equal(elements.get("#previewStatus").textContent, "");
   } finally {
     Object.assign(globalThis, saved);
   }

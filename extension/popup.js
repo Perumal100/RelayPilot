@@ -5,6 +5,7 @@ const $ = selector => document.querySelector(selector);
 const command = $("#command"), voice = $("#voice"), result = $("#result"), connection = $("#connection"), run = $("#run");
 const preview = $("#preview"), previewBody = $("#previewBody"), previewStatus = $("#previewStatus");
 const voiceStatus = $("#voiceStatus");
+let previewGeneration = 0;
 
 function render(state, message, evidence = "") {
   result.querySelector("strong").textContent = String(state || "blocked").replaceAll("_", " ").toUpperCase();
@@ -12,6 +13,7 @@ function render(state, message, evidence = "") {
 }
 
 function clearPreview() {
+  previewGeneration++;
   preview.hidden = true;
   previewBody.replaceChildren();
   previewStatus.textContent = "";
@@ -20,6 +22,7 @@ function clearPreview() {
 function showPreview(output) {
   const selected = localPreview(output);
   if (!selected) return;
+  const generation = previewGeneration;
   const link = document.createElement("a");
   link.href = selected.url;
   link.target = "_blank";
@@ -28,8 +31,8 @@ function showPreview(output) {
   if (selected.type.startsWith("image/")) {
     const image = document.createElement("img");
     image.alt = selected.name;
-    image.onload = () => { previewStatus.textContent = `Image loaded: ${selected.name}`; };
-    image.onerror = () => { previewStatus.textContent = "Image preview could not load. Run the task again."; };
+    image.onload = () => { if (generation === previewGeneration) previewStatus.textContent = `Image loaded: ${selected.name}`; };
+    image.onerror = () => { if (generation === previewGeneration) previewStatus.textContent = "Image preview could not load. Run the task again."; };
     image.src = selected.url;
     previewBody.append(image);
     previewStatus.textContent = `Loading image: ${selected.name}`;
