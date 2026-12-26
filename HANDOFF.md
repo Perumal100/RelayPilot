@@ -34,6 +34,8 @@ The local workspace now offers a short-lived in-app preview for selected images 
 
 The Chrome popup now consumes the same local preview response: it renders a selected image once loaded and provides a PDF preview link. It validates the local token path and supported MIME type before constructing a loopback URL, clears stale previews on each run, and never treats a PDF link as proof that the document opened. Reload the unpacked extension after updating this branch. Visual behavior in Chrome still needs an interactive pass.
 
+The popup now ignores delayed image load or error callbacks from a previous run after the preview is cleared. A late event cannot replace the current PDF preview status or resurrect a cleared preview message. This behavior has a simulated regression test; live Chrome rendering remains unverified.
+
 Preview delivery now opens the selected file and validates the open handle's size, modification time, device, and file ID before sending HTTP success headers. A replaced file with identical size and timestamp receives a conflict response; a missing file receives not found. The handler owns and closes the open handle after streaming. This reduces false success responses when a file changes between selection and preview delivery; it does not prove a separate native viewer appeared.
 
 ## Resume steps

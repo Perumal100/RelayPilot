@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-26 (America/New_York)
+
+- Guarded Chrome popup image preview callbacks by run generation. A delayed load or error from a previous image can no longer overwrite a later PDF preview or cleared status.
+- Extended the popup regression test to fire stale image callbacks after a new task. All 12 Node UI/extension tests passed locally. Live Chrome image rendering still needs an interactive trial.
+
