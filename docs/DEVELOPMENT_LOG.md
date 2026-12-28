@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-28 (America/New_York)
+
+- Isolated activity and grant snapshot failures in the local workspace. A failed `/api/snapshot` now marks those panels unavailable without relabeling a task result already returned by `/api/run` as blocked.
+- Added a simulated UI regression test for a successful run followed by a failed snapshot refresh. All 13 Node UI/extension tests passed locally. Live Windows behavior still needs an interactive trial.
+
