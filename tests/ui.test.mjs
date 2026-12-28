@@ -7,14 +7,15 @@ const html = readFileSync(new URL("../src/relaypilot/ui/index.html", import.meta
 const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
 assert.ok(script, "local workspace script is present");
 
-function setup(Recognition) {
+function setup(Recognition, {runResult, snapshotFails = false} = {}) {
   const elements = new Map();
   const element = () => {
     const classes = new Set();
-    return {value: "", textContent: "", listeners: {}, attributes: {},
+    return {value: "", textContent: "", listeners: {}, attributes: {}, dataset: {},
       classList: {add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name)},
       setAttribute(name, value) { this.attributes[name] = value; },
-      addEventListener(type, callback) { this.listeners[type] = callback; }};
+      addEventListener(type, callback) { this.listeners[type] = callback; },
+      append() {}, replaceChildren() {}};
   };
   for (const name of ["#command", "#run", "#stop", "#voice", "#events", "#runStatus", "#history",
     "#scopes", "#voiceHint", "#preview", "#previewStatus", "#previewBody"]) elements.set(name, element());
@@ -22,10 +23,12 @@ function setup(Recognition) {
   const requests = [];
   const context = {
     window: Recognition ? {SpeechRecognition: Recognition} : {},
-    document: {querySelector: selector => elements.get(selector)},
+    document: {querySelector: selector => elements.get(selector), createElement: () => element()},
     fetch: async (path, options) => {
       requests.push({path, method: options.method});
-      return {json: async () => ({history: [], folders: {downloads: "Downloads", documents: "Documents"}, sites: []})};
+      if (path === "/api/snapshot" && snapshotFails) throw new Error("Snapshot unavailable");
+      return {json: async () => path === "/api/run" ? runResult :
+        {history: [], folders: {downloads: "Downloads", documents: "Documents"}, sites: []}};
     },
   };
   vm.runInNewContext(script, context, {filename: "relaypilot-ui.js"});
@@ -69,4 +72,15 @@ test("local workspace offers dictation fallback without speech recognition", () 
   const {elements} = setup(null);
   assert.equal(elements.get("#voice").disabled, true);
   assert.match(elements.get("#voiceHint").textContent, /Use Wispr or browser dictation/);
+});
+
+test("snapshot failure does not relabel a returned task result as blocked", async () => {
+  const {elements, requests} = setup(null, {snapshotFails: true, runResult: {
+    state: "launch_requested", events: [{message: "File launch requested", evidence: "Viewer not verified"}],
+  }});
+  await elements.get("#run").listeners.click();
+  assert.equal(elements.get("#runStatus").textContent, "Launch requested — verify the viewer window");
+  assert.match(elements.get("#history").textContent, /Recent activity unavailable/);
+  assert.match(elements.get("#scopes").textContent, /Grants unavailable/);
+  assert.equal(requests.filter(request => request.path === "/api/run").length, 1);
 });
