@@ -122,3 +122,13 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-29 (America/New_York)
+
+- Bounded local JSON POST bodies to 64 KiB and rejected invalid `Content-Length`, malformed JSON, and non-object roots before dispatch. Valid but oversized length declarations receive HTTP 413.
+- Added parser and HTTP regression tests. The parser test passed locally. The sandbox denied loopback socket access for the HTTP test, so the full route will be verified by GitHub CI.
+
+## 2026-12-30 (America/New_York)
+
+- Resumed the unfinished JSON request validation increment and reviewed it against the latest `develop` branch. The parser unit test and all 12 Node UI/extension tests passed locally.
+- The HTTP integration test remains for GitHub CI because the local sandbox denies loopback socket access.
+
