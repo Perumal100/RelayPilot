@@ -23,6 +23,8 @@ relaypilot
 
 The app serves a local workspace at `http://127.0.0.1:8721` and opens it in an app-style browser window. Keep the PowerShell process running while you use it. If you already have a checkout, switch to `develop` and pull before launching. For a source-only run without installation, set `$env:PYTHONPATH = "$PWD\src"` and run `py -m relaypilot.app`.
 
+The local HTTP bridge accepts JSON POST requests up to 64 KiB. Invalid JSON objects return HTTP 400; larger requests return HTTP 413.
+
 Enter one of these supported local commands and click **Run task** or press `Ctrl+Enter`:
 
 | Command example | Current behavior |

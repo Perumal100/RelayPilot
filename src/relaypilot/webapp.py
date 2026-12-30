@@ -29,6 +29,7 @@ _PREVIEW_MIME = {
 }
 _PREVIEW_MAX_BYTES = 64 * 1024 * 1024
 _PREVIEW_SECONDS = 600
+_MAX_REQUEST_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -171,6 +172,8 @@ def make_handler(service: RelayService):
                 self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "JSON content type required"})
                 return
             payload = self._body_json()
+            if payload is None:
+                return
             if self.path == "/api/run":
                 self._send_json(HTTPStatus.OK, service.run(str(payload.get("command", ""))))
             elif self.path == "/api/stop":
@@ -187,12 +190,25 @@ def make_handler(service: RelayService):
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.end_headers()
 
-        def _body_json(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0"))
+        def _body_json(self) -> dict[str, Any] | None:
+            raw_length = self.headers.get("Content-Length", "")
+            if re.fullmatch(r"[0-9]+", raw_length) is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Valid Content-Length required"})
+                return None
+            normalized_length = raw_length.lstrip("0") or "0"
+            if len(normalized_length) > 5 or int(normalized_length) > _MAX_REQUEST_BYTES:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "JSON request is too large"})
+                return None
+            length = int(normalized_length)
             try:
-                return json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
-            except json.JSONDecodeError:
-                return {}
+                payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Valid JSON object required"})
+                return None
+            if not isinstance(payload, dict):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Valid JSON object required"})
+                return None
+            return payload
 
         def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
             self._send_bytes(status, "application/json; charset=utf-8", json.dumps(payload).encode("utf-8"))

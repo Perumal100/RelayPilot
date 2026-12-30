@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import http.client
+import io
 import os
 import tempfile
 import time
@@ -488,6 +489,54 @@ class RelayEngineTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             worker.join(timeout=2)
+
+    def test_local_api_rejects_invalid_or_oversized_json_before_running(self) -> None:
+        service = RelayService(Path(self.temp.name) / "bounded-server-settings.json")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(service))
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            cases = [
+                (b"{}", {"Content-Length": "invalid"}, 400),
+                (b"{", {}, 400),
+                (b"[]", {}, 400),
+                (b"x" * (64 * 1024 + 1), {}, 413),
+            ]
+            for body, headers, expected_status in cases:
+                with self.subTest(expected_status=expected_status, body_length=len(body)):
+                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
+                    try:
+                        connection.request(
+                            "POST", "/api/run", body=body,
+                            headers={"Content-Type": "application/json", **headers},
+                        )
+                        response = connection.getresponse()
+                        self.assertEqual(response.status, expected_status)
+                        self.assertIn("error", json.loads(response.read()))
+                    finally:
+                        connection.close()
+            self.assertEqual(service.history.recent(), [])
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=2)
+
+    def test_json_body_parser_rejects_bad_length_and_non_object(self) -> None:
+        handler = object.__new__(make_handler(RelayService(Path(self.temp.name) / "parser-settings.json")))
+        errors = []
+        handler._send_json = lambda status, payload: errors.append((status, payload))
+        for raw_length, body, expected_status in [
+            ("invalid", b"{}", 400),
+            ("2", b"[]", 400),
+            ("65537", b"", 413),
+            ("100000", b"", 413),
+        ]:
+            with self.subTest(raw_length=raw_length):
+                errors.clear()
+                handler.headers = {"Content-Length": raw_length}
+                handler.rfile = io.BytesIO(body)
+                self.assertIsNone(handler._body_json())
+                self.assertEqual(errors[0][0], expected_status)
 
     def test_local_api_allows_only_its_own_ui_and_chrome_extensions(self) -> None:
         self.assertTrue(_allowed_origin("http://127.0.0.1:8721", 8721))
