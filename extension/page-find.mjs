@@ -15,5 +15,6 @@ export function findVisiblePage(phrase) {
       snippets.push(scanned.slice(start, end).replace(/\s+/g, " ").trim());
     }
   }
-  return {title: document.title, url: location.href, count, snippets, scannedCharacters: scanned.length, truncated: visible.length > limit};
+  return {title: document.title, url: location.href, count, snippets, scannedCharacters: scanned.length,
+    truncated: visible.length > limit, hasVisibleText: Boolean(scanned.trim())};
 }

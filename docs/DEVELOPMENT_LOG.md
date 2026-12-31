@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2026-12-31 (America/New_York)
+
+- Made Chrome phrase finding report a blocker when the scanned main document has no readable text, rather than a completed zero-match search. A truncated whitespace-only scan states that the rest of the page was not searched.
+- Validated the injected result's count, scan length, snippets, and truncation fields before displaying a result. All 12 Node UI/extension tests passed locally; live Chrome behavior remains unverified.
+
