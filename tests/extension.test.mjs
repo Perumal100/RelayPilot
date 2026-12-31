@@ -38,13 +38,15 @@ test("page phrase search counts only the visible bounded snapshot and escapes me
     assert.deepEqual(findVisiblePage("a+b"), {
       title: "Quarterly report", url: "https://example.test/report", count: 2,
       snippets: ["Alpha a+b line Another A+B note. No third.", "Alpha a+b line Another A+B note. No third."],
-      scannedCharacters: 42, truncated: false,
+      scannedCharacters: 42, truncated: false, hasVisibleText: true,
     });
     globalThis.document.body.innerText = `${"x".repeat(100_000)}needle`;
     const bounded = findVisiblePage("needle");
     assert.equal(bounded.count, 0);
     assert.equal(bounded.truncated, true);
     assert.equal(bounded.scannedCharacters, 100_000);
+    globalThis.document.body.innerText = "  \n  ";
+    assert.equal(findVisiblePage("needle").hasVisibleText, false);
   } finally {
     Object.assign(globalThis, saved);
   }
@@ -223,7 +225,7 @@ test("background performs only the requested browser action", async () => {
   let omitNextTabId = false;
   let searchTarget;
   let findResult = {title: "Example", url: "https://example.test", count: 2,
-    snippets: ["Revenue rose", "Revenue fell"], scannedCharacters: 200, truncated: false};
+    snippets: ["Revenue rose", "Revenue fell"], scannedCharacters: 200, truncated: false, hasVisibleText: true};
   let readResult = {title: "Example", url: "https://example.test", text: "Visible page text", truncated: false};
   let readTarget;
   globalThis.chrome = {
@@ -290,9 +292,15 @@ test("background performs only the requested browser action", async () => {
     assert.match(partial.message, /first 100000 visible characters/);
     assert.match(partial.message, /rest of the page was not searched/);
     assert.equal(partial.evidence, "No matching excerpt.");
+    findResult = {...findResult, scannedCharacters: 3, truncated: false, hasVisibleText: false};
+    const empty = await send("Find revenue on this page");
+    assert.equal(empty.state, "blocked");
+    assert.match(empty.message, /No readable page text/);
+    findResult = {...findResult, scannedCharacters: -1, hasVisibleText: true};
+    assert.equal((await send("Find revenue on this page")).state, "blocked");
     assert.equal((await send("Summarize this page")).state, "blocked");
     assert.equal((await send("Delete this page")).state, "handoff");
-    assert.equal(reads, 5);
+    assert.equal(reads, 7);
   } finally {
     globalThis.chrome = saved;
   }

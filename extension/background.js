@@ -26,7 +26,12 @@ async function findActivePage(phrase) {
   if (!tab?.id) throw new Error("No active browser tab is available.");
   const [result] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: findVisiblePage, args: [phrase]});
   const page = result?.result;
-  if (!page || !Number.isInteger(page.count) || !Array.isArray(page.snippets)) {
+  if (!page || !Number.isInteger(page.count) || !Number.isInteger(page.scannedCharacters)
+      || page.count < 0 || page.count > page.scannedCharacters
+      || page.scannedCharacters < 0 || page.scannedCharacters > 100_000
+      || typeof page.truncated !== "boolean" || typeof page.hasVisibleText !== "boolean"
+      || !Array.isArray(page.snippets) || page.snippets.length > 3
+      || !page.snippets.every(snippet => typeof snippet === "string")) {
     throw new Error("Chrome could not search this page. Select a normal website tab and try again.");
   }
   return page;
@@ -57,6 +62,9 @@ async function runBrowserCommand(command) {
   }
   if (plan.kind === "browser-find") {
     const page = await findActivePage(plan.phrase);
+    if (!page.hasVisibleText) return {state: "blocked", message: page.truncated
+      ? "No readable text was found in the first 100000 visible characters. The rest of the page was not searched."
+      : "No readable page text was available in the active tab's main document."};
     const scope = page.truncated ? `the first ${page.scannedCharacters} visible characters` : "visible page text";
     const limit = page.truncated ? " The rest of the page was not searched." : "";
     return {state: "completed", message: `Found ${page.count} match${page.count === 1 ? "" : "es"} for “${plan.phrase}” in ${scope} on ${page.title || page.url}.${limit}`,
