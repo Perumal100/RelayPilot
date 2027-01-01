@@ -1,6 +1,6 @@
 // Keep this function self-contained: Chrome serializes it into the active tab.
 export function readVisiblePage() {
-  const visible = document.body?.innerText || "";
+  const visible = (document.body?.innerText || "").trimStart();
   const limit = 700;
   return {
     title: document.title,

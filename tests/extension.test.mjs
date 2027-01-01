@@ -60,6 +60,10 @@ test("page reading sends only a bounded visible excerpt with a truncation signal
     assert.equal(long.truncated, true);
     globalThis.document.body.innerText = "Short page text";
     assert.deepEqual(readVisiblePage(), {title: "Long page", url: "https://example.test/long", text: "Short page text", truncated: false});
+    globalThis.document.body.innerText = `${" ".repeat(800)}Readable text`;
+    assert.deepEqual(readVisiblePage(), {title: "Long page", url: "https://example.test/long", text: "Readable text", truncated: false});
+    globalThis.document.body.innerText = "  \n  ";
+    assert.equal(readVisiblePage().text, "");
   } finally {
     Object.assign(globalThis, saved);
   }
@@ -277,6 +281,8 @@ test("background performs only the requested browser action", async () => {
     assert.equal(excerpt.evidence.length, 700);
     readResult = {...readResult, text: "", truncated: false};
     assert.equal((await send("Read this page")).state, "blocked");
+    readResult = {...readResult, text: "x".repeat(701), truncated: true};
+    assert.equal((await send("Read this page")).state, "blocked");
     const found = await send("Find revenue on this page");
     assert.equal(found.state, "completed");
     assert.match(found.message, /Found 2 matches/);
@@ -284,7 +290,7 @@ test("background performs only the requested browser action", async () => {
     assert.equal(searchTarget.target.tabId, 7);
     assert.equal(searchTarget.func, findVisiblePage);
     assert.deepEqual(searchTarget.args, ["revenue"]);
-    assert.equal(reads, 4);
+    assert.equal(reads, 5);
     findResult = {...findResult, count: 0, snippets: [], scannedCharacters: 100_000, truncated: true};
     const partial = await send("Find revenue on this page");
     assert.match(partial.message, /first 100000 visible characters/);
@@ -292,7 +298,7 @@ test("background performs only the requested browser action", async () => {
     assert.equal(partial.evidence, "No matching excerpt.");
     assert.equal((await send("Summarize this page")).state, "blocked");
     assert.equal((await send("Delete this page")).state, "handoff");
-    assert.equal(reads, 5);
+    assert.equal(reads, 6);
   } finally {
     globalThis.chrome = saved;
   }

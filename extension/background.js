@@ -15,7 +15,7 @@ async function readActivePage() {
     func: readVisiblePage,
   });
   const page = result?.result;
-  if (!page || typeof page.text !== "string" || typeof page.truncated !== "boolean") {
+  if (!page || typeof page.text !== "string" || page.text.length > 700 || typeof page.truncated !== "boolean") {
     throw new Error("Chrome could not read this page. Select a normal website tab and try again.");
   }
   return page;

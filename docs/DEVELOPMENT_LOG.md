@@ -122,3 +122,8 @@
 - Corrected continuous dictation to rebuild from all current recognition results, avoiding lost earlier words when the browser updates a later result. The microphone button now exposes its pressed state; Run task remains explicit.
 - Added a simulated local UI speech test to the Node CI command. All 12 Node tests passed locally. Real microphone permission, speech-service behavior, and visual layout still require an interactive Windows trial.
 
+## 2027-01-01 (America/New_York)
+
+- Skipped leading layout whitespace before taking Chrome's 700-character page-reading excerpt. A long blank prefix no longer causes a false no-text blocker when readable content follows.
+- Rejected injected page-read results longer than 700 characters at the extension boundary. All 12 Node UI/extension tests passed locally; live Chrome behavior remains unverified.
+
